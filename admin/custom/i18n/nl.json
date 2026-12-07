@@ -300,7 +300,7 @@
     "sa_suggest_priceUnitChanged": "Kies een prijsdefinitie in de eenheid van de opgeslagen gegevens, of verwijder de gegevens om opnieuw te beginnen in de nieuwe eenheid.",
     "sa_suggest_resetDetectionOff": "Schakel resetdetectie in.",
     "sa_suggest_rolloverMissed": "\"Perioden inhalen\".",
-    "sa_suggest_sourceDeleted": "Deactiveer of verwijder de gegevens. Het wisselen van datapunt is gepland.",
+    "sa_suggest_sourceDeleted": "Deactiveer of verwijder de gegevens.",
     "sa_suggest_startValue": "Controleer de startwaarden: hoogstens de huidige stand, in de rekeneenheid.",
     "sa_suggest_stringValue": "SourceAnalytix leest getallen zelf uit tekst. Een datapunt van het type getal is beter.",
     "sa_suggest_unitIncompatible": "Pas eenheid of prijsdefinitie aan.",
@@ -350,5 +350,12 @@
     "sa_p_09_forecastYear": "Prognose voor het jaar",
     "sa_actionExport": "Gegevens exporteren",
     "sa_actionExportText": "Download alle waarden en jaren van deze bron als CSV-bestand, bijvoorbeeld voor Excel.",
-    "sa_actionExportButton": "Exporteren"
+    "sa_actionExportButton": "Exporteren",
+    "sa_switchTitle": "Datapunt wisselen · %s",
+    "sa_switchIntro": "Een ander datapunt zet deze bron voort, bijvoorbeeld na het vervangen van een apparaat. Instellingen, map en alle waarden blijven; het totaal loopt door.",
+    "sa_switchPreview": "Totaal %s %s loopt door. Het nieuwe datapunt toont %s %s.",
+    "sa_switchPreviewPower": "Totaal %s %s loopt door met het nieuwe datapunt.",
+    "sa_switchDone": "%s gebruikt nu %s.",
+    "sa_err_invalidTarget": "Kies een ander datapunt.",
+    "sa_err_alreadySource": "Dit datapunt is al een SourceAnalytix-bron."
 }

@@ -300,7 +300,7 @@
     "sa_suggest_priceUnitChanged": "Elige una definición de precio en la unidad de los datos guardados, o borra los datos para empezar de nuevo en la nueva unidad.",
     "sa_suggest_resetDetectionOff": "Activa la detección de reinicio.",
     "sa_suggest_rolloverMissed": "«Recuperar periodos».",
-    "sa_suggest_sourceDeleted": "Desactiva o borra los datos. Está previsto poder cambiar el punto de datos.",
+    "sa_suggest_sourceDeleted": "Desactiva o borra los datos.",
     "sa_suggest_startValue": "Revisa los valores iniciales: como máximo la lectura actual, en la unidad de cálculo.",
     "sa_suggest_stringValue": "SourceAnalytix lee los números del texto por sí mismo. Es mejor un punto de datos de tipo número.",
     "sa_suggest_unitIncompatible": "Ajusta la unidad o la definición de precio.",
@@ -350,5 +350,12 @@
     "sa_p_09_forecastYear": "Previsión para el año",
     "sa_actionExport": "Exportar datos",
     "sa_actionExportText": "Descarga todos los valores y años de esta fuente como archivo CSV, por ejemplo para Excel.",
-    "sa_actionExportButton": "Exportar"
+    "sa_actionExportButton": "Exportar",
+    "sa_switchTitle": "Cambiar punto de datos · %s",
+    "sa_switchIntro": "Otro punto de datos continúa esta fuente, por ejemplo tras cambiar un dispositivo. Los ajustes, la carpeta y todos los valores se conservan; el total continúa.",
+    "sa_switchPreview": "El total %s %s continúa. El nuevo punto de datos muestra %s %s.",
+    "sa_switchPreviewPower": "El total %s %s continúa con el nuevo punto de datos.",
+    "sa_switchDone": "%s usa ahora %s.",
+    "sa_err_invalidTarget": "Elige otro punto de datos.",
+    "sa_err_alreadySource": "Este punto de datos ya es una fuente de SourceAnalytix."
 }

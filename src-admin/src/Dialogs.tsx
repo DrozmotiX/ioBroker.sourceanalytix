@@ -30,7 +30,7 @@ import {
 } from './api';
 import { tabular } from './ui';
 
-export type DialogType = 'align' | 'swap' | 'recalc' | 'delete' | 'unit';
+export type DialogType = 'align' | 'swap' | 'recalc' | 'delete' | 'unit' | 'switch';
 
 interface DialogProps {
     api: Api;
@@ -602,6 +602,124 @@ export function UnitDialog(props: DialogProps): React.JSX.Element {
     );
 }
 
+interface SwitchCandidate {
+    id: string;
+    name: string;
+    unit: string;
+    usedBy: string | null;
+    value: ioBroker.StateValue | null;
+}
+
+/**
+ * Dialog "Switch datapoint" (#1271): another datapoint continues the source with all data
+ *
+ * @param props
+ */
+export function SwitchDialog(props: DialogProps): React.JSX.Element {
+    const { source } = props;
+    const unit = source.calcUnit || '';
+    const [query, setQuery] = useState('');
+    const [candidates, setCandidates] = useState<SwitchCandidate[]>([]);
+    const [target, setTarget] = useState('');
+    const [preview, setPreview] = useState<ActionResult | null>(null);
+    const [previewError, setPreviewError] = useState('');
+    const action = useAction(props.api);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void send<{ candidates?: SwitchCandidate[] }>(props.api, 'findCandidates', { query }).then(result =>
+                setCandidates((result.candidates || []).filter(entry => entry.id !== source.id)),
+            );
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [query]);
+
+    useEffect(() => {
+        setPreview(null);
+        setPreviewError('');
+        if (!target) {
+            return;
+        }
+        void send(props.api, 'switchSource', { source: source.id, target, dryRun: true }).then(result => {
+            if (result.ok) {
+                setPreview(result);
+            } else {
+                setPreviewError(errorText(result));
+            }
+        });
+    }, [target]);
+
+    return (
+        <Dialog
+            open
+            onClose={() => props.onClose()}
+            maxWidth="sm"
+            fullWidth
+        >
+            <DialogTitle>{t('sa_switchTitle', source.name)}</DialogTitle>
+            <DialogContent>
+                <Typography sx={{ mb: 2 }}>{t('sa_switchIntro')}</Typography>
+                <TextField
+                    autoFocus
+                    fullWidth
+                    label={t('sa_searchDatapoint')}
+                    value={query}
+                    onChange={e => setQuery(e.target.value)}
+                />
+                <TextField
+                    select
+                    fullWidth
+                    sx={{ mt: 2 }}
+                    label={t('sa_datapoint')}
+                    value={target}
+                    onChange={e => setTarget(e.target.value)}
+                >
+                    {candidates.map(entry => (
+                        <MenuItem
+                            key={entry.id}
+                            value={entry.id}
+                            disabled={!!entry.usedBy}
+                        >
+                            {`${entry.name || entry.id} · ${entry.id}${entry.unit ? ` · ${entry.unit}` : ''}`}
+                        </MenuItem>
+                    ))}
+                </TextField>
+                {preview ? (
+                    <Alert
+                        severity="info"
+                        sx={{ mt: 2, ...tabular }}
+                    >
+                        {preview.reading === null || preview.reading === undefined
+                            ? t('sa_switchPreviewPower', nf(preview.cumulative, 3), unit)
+                            : t('sa_switchPreview', nf(preview.cumulative, 3), unit, nf(preview.reading, 3), unit)}
+                    </Alert>
+                ) : null}
+                {previewError || action.error ? (
+                    <Alert
+                        severity="error"
+                        sx={{ mt: 2 }}
+                    >
+                        {action.error || previewError}
+                    </Alert>
+                ) : null}
+            </DialogContent>
+            <DialogActions>
+                <Button onClick={() => props.onClose()}>{t('sa_cancel')}</Button>
+                <BoltButton
+                    label={t('sa_actionSwitchButton')}
+                    disabled={!props.alive || !preview || action.busy}
+                    onClick={async () => {
+                        const result = await action.run('switchSource', { source: source.id, target });
+                        if (result) {
+                            props.onClose(t('sa_switchDone', source.name, target));
+                        }
+                    }}
+                />
+            </DialogActions>
+        </Dialog>
+    );
+}
+
 export function ActionDialog(props: DialogProps & { type: DialogType }): React.JSX.Element {
     switch (props.type) {
         case 'align':
@@ -612,6 +730,8 @@ export function ActionDialog(props: DialogProps & { type: DialogType }): React.J
             return <RecalcDialog {...props} />;
         case 'delete':
             return <DeleteDialog {...props} />;
+        case 'switch':
+            return <SwitchDialog {...props} />;
         default:
             return <UnitDialog {...props} />;
     }

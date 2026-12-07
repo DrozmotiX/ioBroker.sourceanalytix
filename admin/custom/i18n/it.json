@@ -300,7 +300,7 @@
     "sa_suggest_priceUnitChanged": "Scegli una definizione di prezzo nell'unità dei dati salvati, oppure elimina i dati per ricominciare nella nuova unità.",
     "sa_suggest_resetDetectionOff": "Attiva il rilevamento azzeramento.",
     "sa_suggest_rolloverMissed": "«Recupera periodi».",
-    "sa_suggest_sourceDeleted": "Disattiva o elimina i dati. Il cambio del datapoint è previsto.",
+    "sa_suggest_sourceDeleted": "Disattiva o elimina i dati.",
     "sa_suggest_startValue": "Controlla i valori iniziali: al massimo la lettura attuale, nell'unità di calcolo.",
     "sa_suggest_stringValue": "SourceAnalytix legge da solo i numeri dal testo. È meglio un datapoint di tipo numero.",
     "sa_suggest_unitIncompatible": "Adatta l'unità o la definizione di prezzo.",
@@ -350,5 +350,12 @@
     "sa_p_09_forecastYear": "Previsione per l'anno",
     "sa_actionExport": "Esporta dati",
     "sa_actionExportText": "Scarica tutti i valori e gli anni di questa sorgente come file CSV, ad esempio per Excel.",
-    "sa_actionExportButton": "Esporta"
+    "sa_actionExportButton": "Esporta",
+    "sa_switchTitle": "Cambia datapoint · %s",
+    "sa_switchIntro": "Un altro datapoint prosegue questa sorgente, ad esempio dopo la sostituzione di un dispositivo. Impostazioni, cartella e tutti i valori restano; il totale continua.",
+    "sa_switchPreview": "Il totale %s %s continua. Il nuovo datapoint mostra %s %s.",
+    "sa_switchPreviewPower": "Il totale %s %s continua con il nuovo datapoint.",
+    "sa_switchDone": "%s ora usa %s.",
+    "sa_err_invalidTarget": "Scegli un altro datapoint.",
+    "sa_err_alreadySource": "Questo datapoint è già una sorgente SourceAnalytix."
 }

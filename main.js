@@ -4705,6 +4705,75 @@ class Sourceanalytix extends utils.Adapter {
 	}
 
 	/**
+	 * Action "Switch datapoint" (#1271): another datapoint continues the source. The settings,
+	 * the folder and all collected values move over; the total continues where it was.
+	 * @param {string} stateID - Active source state ID
+	 * @param {unknown} target - ID of the new datapoint
+	 * @param {boolean} dryRun - Only return the preview
+	 * @returns {Promise<object>} Result for the message callback
+	 */
+	async switchSource(stateID, target, dryRun) {
+		const activeState = this.activeStates[stateID];
+		const details = activeState.stateDetails;
+		if (typeof target !== 'string' || !target || target === stateID) return {error: 'invalidTarget', message: 'No other datapoint given'};
+		const targetObject = await this.getForeignObjectAsync(target);
+		if (!targetObject || targetObject.type !== 'state') return {error: 'sourceNotFound', message: `${target} does not exist`};
+		const targetCustom = targetObject.common && targetObject.common.custom && targetObject.common.custom[this.namespace];
+		if (this.activeStates[target] || (targetCustom && sourceOverview.isSourceRunning(targetCustom))) {
+			return {error: 'alreadySource', message: `${target} is already a SourceAnalytix source`};
+		}
+		const sourceObject = await this.getForeignObjectAsync(stateID);
+		const custom = sourceObject && sourceObject.common && sourceObject.common.custom && sourceObject.common.custom[this.namespace];
+		if (!custom) return {error: 'notConfigured', message: `${stateID} has no SourceAnalytix settings`};
+
+		const unitConfig = this.unitPriceDef.unitConfig;
+		const selectedUnit = typeof custom.selectedUnit === 'string' && custom.selectedUnit !== 'Detect automatically' ? custom.selectedUnit : null;
+		const targetUnit = selectedUnit || calculation.resolveUnit(targetObject.common.unit, unitConfig);
+		if (!targetUnit || !calculation.areUnitsCompatible(unitConfig[targetUnit], unitConfig[details.useUnit], details.pulsesPerUnit, details.energyPerUnit)) {
+			return {error: 'unitIncompatible', message: `Unit ${targetObject.common.unit} of ${target} does not match ${details.useUnit}`};
+		}
+		const cumulative = this.getNumberOrDefault(activeState.calcValues.cumulativeValue, 0);
+		let offset = this.getNumberOrDefault(activeState.calcValues.valueAtDeviceReset, 0);
+		let reading = null;
+		if (!this.usesOwnTotal(details)) {
+			const state = await this.getForeignStateAsync(target);
+			const raw = state ? this.parsePriceValue(state.val) : null;
+			reading = raw === null ? null : calculation.convertUnitValue(raw, unitConfig[targetUnit], unitConfig[details.useUnit], details.pulsesPerUnit, details.energyPerUnit);
+			if (reading === null || !Number.isFinite(reading)) return {error: 'invalidValue', message: `${target} has no numeric value`};
+			// The total continues: new reading + offset = total so far
+			offset = cumulative - reading;
+		}
+		const result = {ok: true, unit: details.useUnit, cumulative, reading, valueAtDeviceReset: offset, outputId: details.deviceName};
+		if (dryRun) return result;
+
+		this.stopStatisticsJsonUpdates(stateID);
+		delete this.activeStates[stateID];
+		delete this.previousCalculationRounded[stateID];
+		this.unsubscribeForeignStates(stateID);
+		// The folder belongs to the new datapoint before its settings arrive, so it may keep the output ID
+		await this.extendObjectAsync(details.deviceName, {native: {sourceState: target}});
+		await this.extendForeignObjectAsync(stateID, {common: {custom: {[this.namespace]: null}}});
+		const name = details.alias || details.name;
+		await this.extendForeignObjectAsync(target, {
+			common: {
+				custom: {
+					[this.namespace]: {
+						...custom,
+						enabled: true,
+						alias: typeof name === 'string' ? name : custom.alias,
+						outputId: details.deviceName,
+						cumulativeValue: cumulative,
+						valueAtDeviceReset: offset,
+						pendingMeterSwap: null,
+					},
+				},
+			},
+		});
+		this.log.info(`Source ${stateID} switched to ${target}: total ${cumulative} ${details.useUnit} continues, valueAtDeviceReset ${offset}`);
+		return result;
+	}
+
+	/**
 	 * Create the state that shows the progress of a running cost recalculation.
 	 */
 	async ensureCostRecalculationState() {
@@ -5299,6 +5368,7 @@ class Sourceanalytix extends utils.Adapter {
 		const resolved = this.resolveActionSource(message.source);
 		if ('error' in resolved) return resolved;
 		if (command === 'setCumulative') return this.alignMeterReading(resolved.stateID, message.value, dryRun);
+		if (command === 'switchSource') return this.switchSource(resolved.stateID, message.target, dryRun);
 		return this.applyMeterSwap(resolved.stateID, message.oldEnd, message.newStart, message.date, dryRun);
 	}
 
@@ -5398,6 +5468,7 @@ class Sourceanalytix extends utils.Adapter {
 			case 'meterSwap':
 			case 'recalcCosts':
 			case 'exportData':
+			case 'switchSource':
 			case 'deleteSourceData': {
 				let response;
 				try {

@@ -300,7 +300,7 @@
     "sa_suggest_priceUnitChanged": "Wähle eine Preisdefinition in der Einheit der gespeicherten Daten oder lösche die Daten, um in der neuen Einheit neu zu beginnen.",
     "sa_suggest_resetDetectionOff": "Reset-Erkennung einschalten.",
     "sa_suggest_rolloverMissed": "„Perioden nachholen“.",
-    "sa_suggest_sourceDeleted": "Deaktivieren oder Daten löschen. Datenpunkt wechseln ist geplant.",
+    "sa_suggest_sourceDeleted": "Deaktivieren oder die Daten löschen.",
     "sa_suggest_startValue": "Startwerte prüfen: höchstens der aktuelle Stand, in der Rechen-Einheit.",
     "sa_suggest_stringValue": "SourceAnalytix liest Zahlen aus Text selbst. Besser ist ein Datenpunkt vom Typ Zahl.",
     "sa_suggest_unitIncompatible": "Einheit oder Preisdefinition anpassen.",
@@ -350,5 +350,12 @@
     "sa_p_09_forecastYear": "Prognose für das Jahr",
     "sa_actionExport": "Daten exportieren",
     "sa_actionExportText": "Alle Werte und Jahre dieser Quelle als CSV-Datei herunterladen, zum Beispiel für Excel.",
-    "sa_actionExportButton": "Exportieren"
+    "sa_actionExportButton": "Exportieren",
+    "sa_switchTitle": "Datenpunkt wechseln · %s",
+    "sa_switchIntro": "Ein anderer Datenpunkt führt diese Quelle weiter, zum Beispiel nach einem Gerätetausch. Einstellungen, Ordner und alle Werte bleiben, der Gesamtstand läuft weiter.",
+    "sa_switchPreview": "Gesamtstand %s %s läuft weiter. Der neue Datenpunkt zeigt %s %s.",
+    "sa_switchPreviewPower": "Gesamtstand %s %s läuft mit dem neuen Datenpunkt weiter.",
+    "sa_switchDone": "%s nutzt jetzt %s.",
+    "sa_err_invalidTarget": "Wähle einen anderen Datenpunkt.",
+    "sa_err_alreadySource": "Dieser Datenpunkt ist schon eine SourceAnalytix-Quelle."
 }

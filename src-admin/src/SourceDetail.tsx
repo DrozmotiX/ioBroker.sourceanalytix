@@ -881,11 +881,11 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                     <Divider />
                     <ActionRow
                         icon={<History />}
-                        planned
                         title={t('sa_actionSwitch')}
                         text={t('sa_actionSwitchText')}
                         button={t('sa_actionSwitchButton')}
-                        disabled
+                        disabled={!alive || !source.active}
+                        onClick={() => setDialog('switch')}
                     />
                 </Card>
             </Box>
@@ -926,7 +926,7 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                         setDialog(null);
                         if (text) {
                             props.onChanged(text);
-                            if (dialog === 'delete') {
+                            if (dialog === 'delete' || dialog === 'switch') {
                                 props.onBack();
                             }
                         }

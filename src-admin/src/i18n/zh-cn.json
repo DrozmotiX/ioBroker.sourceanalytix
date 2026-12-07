@@ -300,7 +300,7 @@
     "sa_suggest_priceUnitChanged": "请选择与已保存数据单位相同的价格定义，或删除数据后以新单位重新开始。",
     "sa_suggest_resetDetectionOff": "请开启复位检测。",
     "sa_suggest_rolloverMissed": "“补算周期”。",
-    "sa_suggest_sourceDeleted": "请停用或删除数据。更换数据点功能已在计划中。",
+    "sa_suggest_sourceDeleted": "请停用或删除数据。",
     "sa_suggest_startValue": "请检查起始值：最多为当前读数，使用计算单位。",
     "sa_suggest_stringValue": "SourceAnalytix 会自行从文本中读取数字。最好使用数字类型的数据点。",
     "sa_suggest_unitIncompatible": "请调整单位或价格定义。",
@@ -350,5 +350,12 @@
     "sa_p_09_forecastYear": "全年预测",
     "sa_actionExport": "导出数据",
     "sa_actionExportText": "将此数据源的所有数值和年份下载为 CSV 文件，例如用于 Excel。",
-    "sa_actionExportButton": "导出"
+    "sa_actionExportButton": "导出",
+    "sa_switchTitle": "更换数据点 · %s",
+    "sa_switchIntro": "由另一个数据点继续此数据源，例如更换设备之后。设置、文件夹和所有数值保留；总量继续累计。",
+    "sa_switchPreview": "总量 %s %s 继续累计。新数据点显示 %s %s。",
+    "sa_switchPreviewPower": "总量 %s %s 将由新数据点继续累计。",
+    "sa_switchDone": "%s 现在使用 %s。",
+    "sa_err_invalidTarget": "请选择另一个数据点。",
+    "sa_err_alreadySource": "此数据点已是 SourceAnalytix 数据源。"
 }

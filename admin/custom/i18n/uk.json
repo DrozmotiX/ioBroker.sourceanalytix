@@ -300,7 +300,7 @@
     "sa_suggest_priceUnitChanged": "Виберіть визначення ціни в одиниці збережених даних або видаліть дані, щоб почати заново в новій одиниці.",
     "sa_suggest_resetDetectionOff": "Увімкніть розпізнавання скидання.",
     "sa_suggest_rolloverMissed": "«Відновити періоди».",
-    "sa_suggest_sourceDeleted": "Деактивуйте або видаліть дані. Зміну точки даних заплановано.",
+    "sa_suggest_sourceDeleted": "Деактивуйте або видаліть дані.",
     "sa_suggest_startValue": "Перевірте початкові значення: не більше поточних показань, в одиниці розрахунку.",
     "sa_suggest_stringValue": "SourceAnalytix сам читає числа з тексту. Краще точка даних типу число.",
     "sa_suggest_unitIncompatible": "Змініть одиницю або визначення ціни.",
@@ -350,5 +350,12 @@
     "sa_p_09_forecastYear": "Прогноз на рік",
     "sa_actionExport": "Експорт даних",
     "sa_actionExportText": "Завантажити всі значення та роки цього джерела як CSV-файл, наприклад для Excel.",
-    "sa_actionExportButton": "Експорт"
+    "sa_actionExportButton": "Експорт",
+    "sa_switchTitle": "Змінити точку даних · %s",
+    "sa_switchIntro": "Інша точка даних продовжує це джерело, наприклад після заміни пристрою. Налаштування, папка й усі значення зберігаються; підсумок продовжується.",
+    "sa_switchPreview": "Підсумок %s %s продовжується. Нова точка даних показує %s %s.",
+    "sa_switchPreviewPower": "Підсумок %s %s продовжується з новою точкою даних.",
+    "sa_switchDone": "%s тепер використовує %s.",
+    "sa_err_invalidTarget": "Виберіть іншу точку даних.",
+    "sa_err_alreadySource": "Ця точка даних уже є джерелом SourceAnalytix."
 }

@@ -300,7 +300,7 @@
     "sa_suggest_priceUnitChanged": "Choose a price definition in the unit of the stored data, or delete the data to start again in the new unit.",
     "sa_suggest_resetDetectionOff": "Switch on reset detection.",
     "sa_suggest_rolloverMissed": "\"Recover periods\".",
-    "sa_suggest_sourceDeleted": "Deactivate or delete the data. Switching the datapoint is planned.",
+    "sa_suggest_sourceDeleted": "Deactivate or delete the data.",
     "sa_suggest_startValue": "Check the start values: at most the current reading, in the calculation unit.",
     "sa_suggest_stringValue": "SourceAnalytix reads numbers from text itself. A datapoint of type number is better.",
     "sa_suggest_unitIncompatible": "Adjust unit or price definition.",
@@ -350,5 +350,12 @@
     "sa_p_09_forecastYear": "Forecast for the year",
     "sa_actionExport": "Export data",
     "sa_actionExportText": "Download all values and years of this source as a CSV file, for example for Excel.",
-    "sa_actionExportButton": "Export"
+    "sa_actionExportButton": "Export",
+    "sa_switchTitle": "Switch datapoint · %s",
+    "sa_switchIntro": "Another datapoint continues this source, for example after replacing a device. Settings, folder and all values stay; the total continues.",
+    "sa_switchPreview": "Total %s %s continues. The new datapoint shows %s %s.",
+    "sa_switchPreviewPower": "Total %s %s continues with the new datapoint.",
+    "sa_switchDone": "%s now uses %s.",
+    "sa_err_invalidTarget": "Choose another datapoint.",
+    "sa_err_alreadySource": "This datapoint is already a SourceAnalytix source."
 }
