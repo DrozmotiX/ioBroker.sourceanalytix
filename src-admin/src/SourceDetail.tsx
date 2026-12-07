@@ -543,6 +543,12 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                                     </MenuItem>
                                 ))}
                             </TextField>
+                            <TextField
+                                label={t('sa_sumGroup')}
+                                value={settings.sumGroup || ''}
+                                helperText={t('sa_sumGroupHelp')}
+                                onChange={e => set('sumGroup', e.target.value)}
+                            />
                             {!earnings && settings.costs !== false ? (
                                 <TextField
                                     label={t('sa_advancePayment', overview.currency || '€')}

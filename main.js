@@ -16,6 +16,7 @@ const sourceActions = require('./lib/source-actions');
 const sourceOverview = require('./lib/source-overview');
 const statisticsJson = require('./lib/statistics-json');
 const sourceChecks = require('./lib/source-checks');
+const groupSums = require('./lib/group-sums');
 const defaultUnitConfig = calculation.buildUnitConfig();
 
 // Sentry error reporting, disable when testing alpha source code locally!
@@ -80,6 +81,9 @@ class Sourceanalytix extends utils.Adapter {
 		this.statisticsJsonSnapshots = {};
 		this.statisticsJsonTimers = {};
 		this.statisticsJsonLastValues = {};
+		this.groupSumTimer = null; // Debounces the sums of source groups (#60)
+		this.groupObjects = new Set(); // Group states that already have an object
+		this.groupNames = null; // Group IDs of the last run, null before the first one
 		this.migratingStates = new Set();
 		this.stateBuildQueues = new Map(); // Source state ID -> tail of its serialized configuration builds
 		this.customConfigBackfills = new Map();
@@ -180,6 +184,8 @@ class Sourceanalytix extends utils.Adapter {
 			}
 
 			this.logSharedBasicRates();
+			// Also removes groups that no source uses any more (#60)
+			this.scheduleGroupSums();
 
 			// Provide the manual rollover button before the scheduler is started
 			await this.ensureRecoverPeriodsState();
@@ -1401,9 +1407,92 @@ class Sourceanalytix extends utils.Adapter {
 	}
 
 	/**
+	 * Recalculate the sums of the source groups a moment after the last change (#60).
+	 * Also runs without any group, so the states of a group that is no longer used are removed.
+	 */
+	scheduleGroupSums() {
+		if (this.groupSumTimer) return;
+		this.groupSumTimer = this.setTimeout(() => {
+			this.groupSumTimer = null;
+			void this.writeGroupSums();
+		}, 2000);
+	}
+
+	/**
+	 * Write the sums of all sources that share a group name under groups.<name> (#60).
+	 */
+	async writeGroupSums() {
+		try {
+			const groups = new Map();
+			for (const [sourceId, activeState] of Object.entries(this.activeStates)) {
+				const name = activeState && activeState.stateDetails ? activeState.stateDetails.sumGroup : '';
+				const snapshot = this.statisticsJsonSnapshots[sourceId];
+				if (!name || !snapshot) continue;
+				const id = groupSums.getGroupId(name);
+				if (!groups.has(id)) groups.set(id, {name, members: []});
+				groups.get(id).members.push({sourceId, snapshot});
+			}
+			for (const [id, group] of groups) {
+				const {categories, skipped} = groupSums.sumGroup(group.members);
+				if (skipped.length) this.log.warn(`[groups] "${group.name}" adds only sources with the same unit, skipped: ${skipped.join(', ')}`);
+				await this.ensureGroupObject(`groups.${id}`, 'channel', {name: group.name});
+				for (const [category, entry] of Object.entries(categories)) {
+					await this.ensureGroupObject(`groups.${id}.${category}`, 'channel', {name: category});
+					const decimals = calculation.normalizeDecimals(entry.kind === 'financial' ? this.config.decimalsCosts : this.config.decimalsQuantity, entry.kind === 'financial' ? 2 : 3);
+					for (const [period, value] of Object.entries(entry.values)) {
+						const stateId = `groups.${id}.${category}.${period}`;
+						await this.ensureGroupObject(stateId, 'state', {name: period, type: 'number', role: 'value', read: true, write: false, unit: entry.unit, def: 0});
+						await this.setStateChangedAsync(stateId, {val: calculation.roundValue(value, decimals), ack: true});
+					}
+				}
+			}
+			const names = [...groups.keys()].sort().join('|');
+			if (this.groupNames !== names) {
+				this.groupNames = names;
+				await this.removeUnusedGroups(new Set(groups.keys()));
+			}
+		} catch (error) {
+			this.errorHandling('[writeGroupSums]', error);
+		}
+	}
+
+	/**
+	 * Create a group object once per run of the adapter, or again after its unit changed.
+	 * @param {string} id - Object ID relative to this instance
+	 * @param {'channel' | 'state'} type - Object type
+	 * @param {object} common - Common part of the object
+	 */
+	async ensureGroupObject(id, type, common) {
+		const key = `${id}|${common.unit || ''}`;
+		if (this.groupObjects.has(key)) return;
+		await this.extendObjectIfChanged(id, {type, common, native: {}});
+		this.groupObjects.add(key);
+	}
+
+	/**
+	 * Delete the states of groups that no source uses any more (#60).
+	 * @param {Set<string>} used - Group IDs in use
+	 */
+	async removeUnusedGroups(used) {
+		const objects = await this.getObjectViewAsync('system', 'channel', {
+			startkey: `${this.namespace}.groups.`,
+			endkey: `${this.namespace}.groups.\u9999`,
+		});
+		for (const row of (objects && objects.rows) || []) {
+			const id = row.id.slice(`${this.namespace}.groups.`.length);
+			if (id.includes('.') || used.has(id)) continue;
+			await this.delObjectAsync(`groups.${id}`, {recursive: true});
+			for (const key of [...this.groupObjects]) {
+				if (key.startsWith(`groups.${id}.`) || key.startsWith(`groups.${id}|`)) this.groupObjects.delete(key);
+			}
+		}
+	}
+
+	/**
 	 * @param {string} stateID - Source state ID
 	 */
 	scheduleStatisticsJsonWrite(stateID) {
+		this.scheduleGroupSums();
 		if (this.statisticsJsonTimers[stateID]) return;
 		this.statisticsJsonTimers[stateID] = this.setTimeout(() => {
 			delete this.statisticsJsonTimers[stateID];
@@ -2259,6 +2348,7 @@ class Sourceanalytix extends utils.Adapter {
 						pulsesPerUnit,
 						energyPerUnit,
 						advancePayment: calculation.normalizePulsesPerUnit(customData.advancePayment),
+						sumGroup: groupSums.normalizeGroupName(customData.sumGroup),
 						stateType: customData.selectedPrice,
 						stateUnit: useUnit,
 						useUnit: selectedPriceConfig.unitType,
@@ -5176,6 +5266,10 @@ class Sourceanalytix extends utils.Adapter {
 			}
 			for (const timer of Object.values(this.statisticsJsonTimers)) {
 				this.clearTimeout(timer);
+			}
+			if (this.groupSumTimer) {
+				this.clearTimeout(this.groupSumTimer);
+				this.groupSumTimer = null;
 			}
 			this.statisticsJsonTimers = {};
 			this.log.info(`SourceAnalytix stopped, now you have to calculate by yourself :'( ...`);

@@ -344,5 +344,7 @@
     "sa_p_06_currentBillingYear": "Dieses Abrechnungsjahr",
     "sa_p_06_previousBillingYear": "Voriges Abrechnungsjahr",
     "sa_p_07_advancePaid": "Abschläge gezahlt",
-    "sa_p_08_advanceBalance": "Abschläge minus Kosten"
+    "sa_p_08_advanceBalance": "Abschläge minus Kosten",
+    "sa_sumGroup": "Summengruppe",
+    "sa_sumGroupHelp": "Quellen mit gleichem Gruppennamen werden unter groups.<Name> addiert. Leer = keine Gruppe."
 }

@@ -344,5 +344,7 @@
     "sa_p_06_currentBillingYear": "This billing year",
     "sa_p_06_previousBillingYear": "Last billing year",
     "sa_p_07_advancePaid": "Advance payments paid",
-    "sa_p_08_advanceBalance": "Advance payments minus costs"
+    "sa_p_08_advanceBalance": "Advance payments minus costs",
+    "sa_sumGroup": "Sum group",
+    "sa_sumGroupHelp": "Sources with the same group name are added up under groups.<name>. Empty = no group."
 }
