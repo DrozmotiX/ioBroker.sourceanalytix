@@ -32,11 +32,13 @@ import {
     SwapHoriz,
     Tune,
     Euro,
+    Download,
 } from '@mui/icons-material';
 
 import {
     ago,
     errorText,
+    localDate,
     isVolumeUnit,
     money,
     nf,
@@ -47,6 +49,7 @@ import {
     startFields,
     startValueErrors,
     t,
+    type ActionResult,
     type Api,
     type Overview,
     type Problem,
@@ -341,6 +344,23 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                   ? t('sa_deactivated', source.name)
                   : t('sa_activated', source.name),
         );
+    };
+
+    // All values of the source as CSV file, for example to keep old years outside ioBroker (#873)
+    const exportData = async (): Promise<void> => {
+        const result = await send<ActionResult & { csv?: string; outputId?: string }>(api, 'exportData', {
+            source: source.id,
+        });
+        if (!result.csv) {
+            props.onChanged(errorText(result));
+            return;
+        }
+        const url = URL.createObjectURL(new Blob([result.csv], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `sourceanalytix-${result.outputId || 'source'}-${localDate()}.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
     };
 
     const recoverPeriods = async (): Promise<void> => {
@@ -829,6 +849,15 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                         button={t('sa_actionRecoverButton')}
                         disabled={!alive || !source.active}
                         onClick={() => void recoverPeriods()}
+                    />
+                    <Divider />
+                    <ActionRow
+                        icon={<Download />}
+                        title={t('sa_actionExport')}
+                        text={t('sa_actionExportText')}
+                        button={t('sa_actionExportButton')}
+                        disabled={!alive}
+                        onClick={() => void exportData()}
                     />
                     <Divider />
                     <ActionRow

@@ -347,5 +347,8 @@
     "sa_p_08_advanceBalance": "Abschläge minus Kosten",
     "sa_sumGroup": "Summengruppe",
     "sa_sumGroupHelp": "Quellen mit gleichem Gruppennamen werden unter groups.<Name> addiert. Leer = keine Gruppe.",
-    "sa_p_09_forecastYear": "Prognose für das Jahr"
+    "sa_p_09_forecastYear": "Prognose für das Jahr",
+    "sa_actionExport": "Daten exportieren",
+    "sa_actionExportText": "Alle Werte und Jahre dieser Quelle als CSV-Datei herunterladen, zum Beispiel für Excel.",
+    "sa_actionExportButton": "Exportieren"
 }

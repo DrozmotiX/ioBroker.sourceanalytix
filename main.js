@@ -4918,6 +4918,22 @@ class Sourceanalytix extends utils.Adapter {
 	}
 
 	/**
+	 * All values of a source folder as CSV (#873). Finds the folder like "Delete data".
+	 * @param {unknown} source - Source state ID
+	 * @param {unknown} requestedOutputId - Output folder, if no source is given
+	 * @returns {Promise<object>} {ok, outputId, csv} or an error
+	 */
+	async exportSourceData(source, requestedOutputId) {
+		const found = await this.deleteSourceData(source, requestedOutputId, true);
+		if (!found || !found.ok) return found;
+		if (!found.outputId) return {error: 'outputNotFound', message: 'No output folder found for this source'};
+		const root = this.getFullOutputRoot(found.outputId);
+		const states = await this.getOutputTreeStates(found.outputId);
+		const objects = await this.getForeignObjectsAsync(`${root}.*`, 'state');
+		return {ok: true, outputId: found.outputId, csv: sourceActions.buildExportCsv(root, states, objects || {})};
+	}
+
+	/**
 	 * Action "Delete data" (#1265): deactivate the source and remove its output folder.
 	 * Works for active sources and for folders left behind by removed or deactivated ones.
 	 * @param {unknown} source - Source state ID
@@ -5265,6 +5281,7 @@ class Sourceanalytix extends utils.Adapter {
 		if (command === 'deleteSourceData') {
 			return this.deleteSourceData(message.source, message.outputId, dryRun);
 		}
+		if (command === 'exportData') return this.exportSourceData(message.source, message.outputId);
 		if (command === 'recalcCosts') {
 			const from = typeof message.from === 'number' ? message.from : Date.parse(String(message.from));
 			if (!Number.isFinite(from) || from > Date.now()) return {error: 'invalidDate', message: `Date ${JSON.stringify(message.from)} is not valid`};
@@ -5293,7 +5310,7 @@ class Sourceanalytix extends utils.Adapter {
 	 * @returns {boolean} Whether the sender may run the command
 	 */
 	isSenderAllowed(command, from) {
-		if (['getSources', 'checkProblems', 'findCandidates'].includes(command)) return true;
+		if (['getSources', 'checkProblems', 'findCandidates', 'exportData'].includes(command)) return true;
 		if (typeof from !== 'string') return false;
 		if (from === `system.adapter.${this.namespace}`) return true;
 		return /^system\.adapter\.(admin|javascript|node-red)\.\d+$/.test(from);
@@ -5380,6 +5397,7 @@ class Sourceanalytix extends utils.Adapter {
 			case 'setCumulative':
 			case 'meterSwap':
 			case 'recalcCosts':
+			case 'exportData':
 			case 'deleteSourceData': {
 				let response;
 				try {

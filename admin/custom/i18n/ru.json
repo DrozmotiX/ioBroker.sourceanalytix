@@ -347,5 +347,8 @@
     "sa_p_08_advanceBalance": "Авансы минус затраты",
     "sa_sumGroup": "Группа суммы",
     "sa_sumGroupHelp": "Источники с одинаковым именем группы суммируются в groups.<имя>. Пусто = без группы.",
-    "sa_p_09_forecastYear": "Прогноз на год"
+    "sa_p_09_forecastYear": "Прогноз на год",
+    "sa_actionExport": "Экспорт данных",
+    "sa_actionExportText": "Скачать все значения и годы этого источника в виде CSV-файла, например для Excel.",
+    "sa_actionExportButton": "Экспорт"
 }

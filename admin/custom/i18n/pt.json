@@ -347,5 +347,8 @@
     "sa_p_08_advanceBalance": "Pagamentos por conta menos custos",
     "sa_sumGroup": "Grupo de soma",
     "sa_sumGroupHelp": "As fontes com o mesmo nome de grupo são somadas em groups.<nome>. Vazio = sem grupo.",
-    "sa_p_09_forecastYear": "Previsão para o ano"
+    "sa_p_09_forecastYear": "Previsão para o ano",
+    "sa_actionExport": "Exportar dados",
+    "sa_actionExportText": "Transfira todos os valores e anos desta fonte como ficheiro CSV, por exemplo para o Excel.",
+    "sa_actionExportButton": "Exportar"
 }

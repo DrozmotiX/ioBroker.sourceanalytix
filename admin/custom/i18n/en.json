@@ -347,5 +347,8 @@
     "sa_p_08_advanceBalance": "Advance payments minus costs",
     "sa_sumGroup": "Sum group",
     "sa_sumGroupHelp": "Sources with the same group name are added up under groups.<name>. Empty = no group.",
-    "sa_p_09_forecastYear": "Forecast for the year"
+    "sa_p_09_forecastYear": "Forecast for the year",
+    "sa_actionExport": "Export data",
+    "sa_actionExportText": "Download all values and years of this source as a CSV file, for example for Excel.",
+    "sa_actionExportButton": "Export"
 }
