@@ -71,7 +71,7 @@
     "test": "npm run check && npm run test:js && npm run test:package",
     "lint": "npm run lint:js",
     "lint:js": "eslint",
-    "translate": "translate-adapter",
+    "translate": "translate-adapter && translate-adapter translate -a src-admin/src",
     "build": "echo 'No compilation needed for JavaScript adapter'",
     "build:admin": "npm --prefix src-admin ci && npm --prefix src-admin run build",
     "release": "release-script --all --branchPattern '*'",

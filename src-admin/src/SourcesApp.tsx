@@ -40,6 +40,7 @@ import {
     type Problem,
     type Source,
 } from './api';
+import { I18n } from '@iobroker/gui-components';
 import { ActionDialog, type DialogType } from './Dialogs';
 import SourceDetail from './SourceDetail';
 import Wizard from './Wizard';
@@ -411,12 +412,25 @@ function ProblemRow(props: {
     );
 }
 
-const docsBase = 'https://github.com/DrozmotiX/ioBroker.sourceanalytix/blob/main/docs/de';
-const guides: Record<string, string> = {
-    stringValue: `${docsBase}/04.fehlerbehebung/01.log-meldungen.md`,
-    powerSilent: `${docsBase}/01.erste-schritte/02.erster-zaehler.md`,
-    startValue: `${docsBase}/02.anleitungen/02.zaehlerstaende-korrigieren.md#values-negative-after-entering-start`,
-};
+// Guides in the language of the admin: German for de, English for all others (#1314)
+function docsBase(): string {
+    return `https://github.com/DrozmotiX/ioBroker.sourceanalytix/blob/main/docs/${I18n.getLanguage() === 'de' ? 'de' : 'en'}`;
+}
+
+function guideUrl(code: string): string {
+    const base = docsBase();
+    const de = I18n.getLanguage() === 'de';
+    const guides: Record<string, string> = {
+        stringValue: `${base}/04.fehlerbehebung/01.log-meldungen.md`,
+        powerSilent: `${base}/01.erste-schritte/02.erster-zaehler.md`,
+        startValue: `${base}/02.anleitungen/02.zaehlerstaende-korrigieren.md#${
+            de
+                ? 'warum-sind-meine-werte-nach-der-eingabe-von-startwerten-negativ'
+                : 'why-are-my-values-negative-after-i-entered-start-values'
+        }`,
+    };
+    return guides[code] || `${base}/README.md`;
+}
 
 export default function SourcesApp(props: SourcesAppProps): React.JSX.Element {
     const { api } = props;
@@ -448,7 +462,7 @@ export default function SourcesApp(props: SourcesAppProps): React.JSX.Element {
     const fix = async (problem: Problem): Promise<void> => {
         const source = overview?.sources.find(entry => entry.id === problem.source);
         if (!problem.fix) {
-            window.open(guides[problem.code] || `${docsBase}/README.md`, '_blank');
+            window.open(guideUrl(problem.code), '_blank');
             return;
         }
         if (!source) {

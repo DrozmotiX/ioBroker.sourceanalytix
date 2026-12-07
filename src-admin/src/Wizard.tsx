@@ -88,6 +88,7 @@ const fallbackUnitInfo: UnitInfo = {
 export default function Wizard(props: WizardProps): React.JSX.Element {
     const { api, overview } = props;
     const unitInfo = overview.unitInfo || fallbackUnitInfo;
+    const currency = overview.currency || '€';
     const sortedUnits = [
         ...preferredUnits.filter(entry => unitInfo[entry]),
         ...Object.keys(unitInfo).filter(entry => !preferredUnits.includes(entry)),
@@ -643,7 +644,7 @@ export default function Wizard(props: WizardProps): React.JSX.Element {
                                             variant="body2"
                                             color="text.secondary"
                                         >
-                                            {`${entry.costType === 'earnings' ? t('sa_delivery') : t('sa_consumption')} · ${nf(entry.unitPrice, 4)} €/${entry.unitType} · ${t('sa_basicPricePerMonth', nf(entry.basicPrice, 2))}`}
+                                            {`${entry.costType === 'earnings' ? t('sa_delivery') : t('sa_consumption')} · ${nf(entry.unitPrice, 4)} ${currency}/${entry.unitType} · ${t('sa_basicPricePerMonth', `${nf(entry.basicPrice, 2)} ${currency}`)}`}
                                         </Typography>
                                     </Box>
                                     {!ok ? (
