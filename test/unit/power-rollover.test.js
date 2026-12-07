@@ -16,6 +16,8 @@ const hour = 3_600_000;
 
 async function createAdapter(calcValues, unit = 'W') {
 	const adapter = Object.create(Sourceanalytix.prototype);
+	// Instance memory that the constructor creates (#1307)
+	Object.assign(adapter, {actualDate: {}, previousCalculationRounded: {}, calcBlock: null, calcBlockTimer: null, currency: '€'});
 	/** @type {Record<string, string[]>} */
 	const logs = {debug: [], info: [], warn: [], error: []};
 	const calls = [];

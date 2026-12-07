@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 const {buildUnitConfig} = require('../../lib/calculation');
-const {buildProblems, checkStartValues, diagnoseSourceConfig, getSourceStatus} = require('../../lib/source-overview');
+const {buildProblems, checkStartValues, diagnoseSourceConfig, getOutputUnitFactor, getSourceStatus} = require('../../lib/source-overview');
 
 /** @type {(...args: any[]) => any} */
 const originalModuleLoad = Reflect.get(Module, '_load');
@@ -179,10 +179,17 @@ describe('saveSource and setSourceEnabled (#1269)', () => {
 });
 
 describe('price definition with another unit than the stored data (#1310)', () => {
-	it('is reported, because the values are not converted', () => {
-		const findings = diagnoseSourceConfig({custom: {selectedPrice: 'power'}, unit: 'Wh', outputUnit: 'MWh', pricesConfig, unitConfig});
-		assert.deepEqual(findings, [{code: 'priceUnitChanged', severity: 'error', from: 'MWh', to: 'kWh'}]);
+	it('is reported only when the units cannot be converted', () => {
+		assert.deepEqual(diagnoseSourceConfig({custom: {selectedPrice: 'power'}, unit: 'Wh', outputUnit: 'MWh', pricesConfig, unitConfig}), []);
+		const findings = diagnoseSourceConfig({custom: {selectedPrice: 'power'}, unit: 'Wh', outputUnit: 'm³', pricesConfig, unitConfig});
+		assert.deepEqual(findings, [{code: 'priceUnitChanged', severity: 'error', from: 'm³', to: 'kWh'}]);
 		assert.deepEqual(diagnoseSourceConfig({custom: {selectedPrice: 'power'}, unit: 'Wh', outputUnit: 'kwh', pricesConfig, unitConfig}), []);
 		assert.deepEqual(diagnoseSourceConfig({custom: {selectedPrice: 'power'}, unit: 'Wh', outputUnit: null, pricesConfig, unitConfig}), []);
+	});
+
+	it('converts between units of the same kind', () => {
+		assert.equal(getOutputUnitFactor('kWh', 'MWh', unitConfig), 0.001);
+		assert.equal(getOutputUnitFactor('MWh', 'kWh', unitConfig), 1000);
+		assert.equal(getOutputUnitFactor('m³', 'kWh', unitConfig), null);
 	});
 });

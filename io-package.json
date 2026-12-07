@@ -129,7 +129,7 @@
       "power",
       "analytics",
       "consumption",
-      "meassurement",
+      "measurement",
       "data"
     ],
     "licenseInformation": {
@@ -212,7 +212,7 @@
       },
       {
         "cat": "Heatpump",
-        "des": "Heatpomp costs by unit",
+        "des": "Heat pump costs by unit",
         "costType": "costs",
         "unitType": "kWh",
         "priceSource": "static",
@@ -268,21 +268,12 @@
     "currentYearMonth": true,
     "currentYearQuarter": true,
     "currentYearPrevious": true,
+    "billingStartMonth": 1,
     "decimalsQuantity": 3,
     "decimalsCosts": 2,
-    "store_days": true,
     "store_weeks": false,
     "store_months": true,
-    "store_quarters": false,
-    "store_years": false,
-    "store_period": false,
-    "keep_days": 7,
-    "keep_weeks": 4,
-    "keep_quarters": 2,
-    "keep_months": 4,
-    "keep_years": 1,
-    "impuls": 400,
-    "status_logging": false
+    "store_quarters": false
   },
   "objects": [],
   "instanceObjects": []

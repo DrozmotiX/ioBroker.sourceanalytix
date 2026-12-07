@@ -16,6 +16,8 @@ const clone = value => value == null ? value : JSON.parse(JSON.stringify(value))
 
 function createAdapterHarness() {
 	const adapter = Object.create(Sourceanalytix.prototype);
+	// Instance memory that the constructor creates (#1307)
+	Object.assign(adapter, {actualDate: {}, previousCalculationRounded: {}, calcBlock: null, calcBlockTimer: null, currency: '€'});
 	const objects = new Map();
 	const states = new Map();
 	/** @type {Record<string, string[]>} */
@@ -550,7 +552,6 @@ describe('output object writes', () => {
 
 	it('does not rewrite an output object whose content is unchanged', async () => {
 		const harness = createAdapterHarness();
-		harness.adapter.validStates = {};
 		const writes = countObjectWrites(harness);
 		const commonData = {name: '01_currentDay', type: 'number', unit: 'kWh', def: 0};
 
@@ -565,7 +566,6 @@ describe('output object writes', () => {
 
 	it('still writes an output object when its name or unit changes', async () => {
 		const harness = createAdapterHarness();
-		harness.adapter.validStates = {};
 		const writes = countObjectWrites(harness);
 		const commonData = {name: '01_currentDay', type: 'number', unit: 'kWh', def: 0};
 

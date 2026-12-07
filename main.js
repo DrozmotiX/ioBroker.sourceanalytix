@@ -24,18 +24,11 @@ const disableSentry = false;
 // Store all days and months
 const basicStates = ['01_currentDay', '02_currentWeek', '03_currentMonth', '04_currentQuarter', '05_currentYear'];
 const basicPreviousStates = ['01_previousDay', '02_previousWeek', '03_previousMonth', '04_previousQuarter', '05_previousYear'];
+const billingStates = ['06_currentBillingYear', '06_previousBillingYear'];
 const weekdays = JSON.parse('["07_Sunday","01_Monday","02_Tuesday","03_Wednesday","04_Thursday","05_Friday","06_Saturday"]');
 const months = JSON.parse('["01_January","02_February","03_March","04_April","05_May","06_June","07_July","08_August","09_September","10_October","11_November","12_December"]');
-const stateDeletion = true, previousCalculationRounded = {};
 const recoverPeriodsState = 'info.recoverPeriods';
 const costRecalculationState = 'info.costRecalculation';
-const storeSettings = {};
-let calcBlock = null; // Global variable to block all calculations
-let delay = null; // Global array for all running timers
-let useCurrency = null;
-
-// Create variables for object arrays
-const actualDate = {}; //, currentDay = null;
 
 /**
  * Check whether extending `current` with `extension` would leave its content unchanged.
@@ -78,8 +71,6 @@ class Sourceanalytix extends utils.Adapter {
 		this.priceControlStates = {}; // Writable local price state ID -> price definition category
 		this.priceHistories = {}; // Price definition category -> ordered price history
 		this.basicPriceHistories = {}; // Price definition category -> ordered monthly basic-price history
-		this.validStates = {}; // Array of all created states
-		this.visWidgetJson ={}; // Array containing all calculation values to use in vis widget
 		this.resetDayJob = null; // Midnight cron job
 		this.periodCheckInterval = null; // Hourly safety check for missed rollovers
 		this.rolloverRunning = false; // Guard against concurrent rollovers
@@ -92,6 +83,13 @@ class Sourceanalytix extends utils.Adapter {
 		this.stateBuildQueues = new Map(); // Source state ID -> tail of its serialized configuration builds
 		this.customConfigBackfills = new Map();
 		this.sourceObjectSnapshots = new Map(); // Source state ID -> relevant SourceAnalytix object configuration
+		// Per instance, so several instances in one compact-mode process do not share them (#1307)
+		this.calcBlock = null; // Blocks all calculations during start and rollover
+		this.calcBlockTimer = null; // Timer that releases calcBlock
+		this.currency = '€'; // System currency, read at start
+		this.actualDate = {}; // Running periods (day, week, month, quarter, year)
+		this.previousCalculationRounded = {}; // Last rounded results per source
+		this.billingOffsets = {}; // Source -> difference between billing year and calendar year (#2)
 	}
 
 	/**
@@ -103,14 +101,14 @@ class Sourceanalytix extends utils.Adapter {
 			this.log.info('Welcome to SourceAnalytix, making things ready ... ');
 
 			// Block all calculation functions during startup
-			calcBlock = true;
+			this.calcBlock = true;
 
 			// Get system currency, use € as fallback in case of errors
 			const sys_conf = await this.getForeignObjectAsync('system.config');
 			if (sys_conf && sys_conf.common.currency){
-				useCurrency = sys_conf.common.currency;
+				this.currency = sys_conf.common.currency;
 			} else {
-				useCurrency = '€';
+				this.currency = '€';
 			}
 
 			// Load Unit definitions & prices from admin to workable memory array
@@ -118,11 +116,6 @@ class Sourceanalytix extends utils.Adapter {
 
 			// Store current data/time information to memory
 			await this.refreshDates();
-
-			// Load setting for Year statistics from admin settings
-			storeSettings.storeWeeks = this.config.store_weeks;
-			storeSettings.storeMonths = this.config.store_months;
-			storeSettings.storeQuarters = this.config.store_quarters;
 
 			// Get all objects with custom configuration items
 			const customStateArray = await this.getObjectViewAsync('system', 'custom', {});
@@ -197,12 +190,12 @@ class Sourceanalytix extends utils.Adapter {
 			this.subscribeForeignObjects('*');
 
 			// Enable all calculations with timeout of 500 ms
-			if (delay) {
-				this.clearTimeout(delay);
-				delay = null;
+			if (this.calcBlockTimer) {
+				this.clearTimeout(this.calcBlockTimer);
+				this.calcBlockTimer = null;
 			}
-			delay = this.setTimeout(function () {
-				calcBlock = false;
+			this.calcBlockTimer = this.setTimeout(() => {
+				this.calcBlock = false;
 			}, 500);
 
 			if (totalFailedStates > 0) {
@@ -524,7 +517,7 @@ class Sourceanalytix extends utils.Adapter {
 				role: 'value.price',
 				read: true,
 				write: true,
-				unit: `${useCurrency}/${unit}`,
+				unit: `${this.currency}/${unit}`,
 			},
 			native: {priceDefinition},
 		});
@@ -790,7 +783,8 @@ class Sourceanalytix extends utils.Adapter {
 		if (previousEntry && previousEntry.price === priceNumber) return false;
 
 		history.push({ts: priceTimestamp, price: priceNumber});
-		this.priceHistories[priceDefinition] = this.normalizePriceHistory(history);
+		// Older prices are not needed for any recalculation, so the history stays small (#1308)
+		this.priceHistories[priceDefinition] = dynamicPricing.prunePriceHistory(this.normalizePriceHistory(history), Date.now());
 		await this.persistPriceHistory(priceDefinition);
 		this.log.info(`Stored unit price ${priceNumber} for ${priceDefinition} at ${new Date(priceTimestamp).toISOString()}`);
 		return true;
@@ -1182,9 +1176,10 @@ class Sourceanalytix extends utils.Adapter {
 		for (const [state, value] of currentValues) {
 			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.financialCategory}.${state}`, value);
 		}
+		await this.writeBillingYear(stateID, 'costs', calculationRounded.priceYear);
 
 		if (this.config.store_weeks || this.config.store_months || this.config.store_quarters) {
-			await this.setStateChangedAsync(`${this.namespace}.${stateDetails.deviceName}.${actualDate.year}.${stateDetails.financialCategory}Cumulative`, {
+			await this.setStateChangedAsync(`${this.namespace}.${stateDetails.deviceName}.${this.actualDate.year}.${stateDetails.financialCategory}Cumulative`, {
 				val: calculationRounded.priceYear,
 				ack: true
 			});
@@ -1198,37 +1193,37 @@ class Sourceanalytix extends utils.Adapter {
 			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.financialCategory}.currentWeek.${weekdays[date.getDay()]}`, calculationRounded.priceDay);
 		}
 		if (this.config.currentYearWeek && this.isWeekInCurrentYear()) {
-			await this.setStateChangedAsync(`${stateName}.weeks.${actualDate.week}`, {
+			await this.setStateChangedAsync(`${stateName}.weeks.${this.actualDate.week}`, {
 				val: calculationRounded.priceWeek,
 				ack: true
 			});
-			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.financialCategory}.weeks.${actualDate.week}`, calculationRounded.priceWeek);
+			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.financialCategory}.weeks.${this.actualDate.week}`, calculationRounded.priceWeek);
 		}
 		if (this.config.currentYearMonth) {
-			await this.setStateChangedAsync(`${stateName}.months.${actualDate.month}`, {
+			await this.setStateChangedAsync(`${stateName}.months.${this.actualDate.month}`, {
 				val: calculationRounded.priceMonth,
 				ack: true
 			});
-			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.financialCategory}.months.${actualDate.month}`, calculationRounded.priceMonth);
+			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.financialCategory}.months.${this.actualDate.month}`, calculationRounded.priceMonth);
 		}
 		if (this.config.currentYearQuarter) {
-			await this.setStateChangedAsync(`${stateName}.quarters.Q${actualDate.quarter}`, {
+			await this.setStateChangedAsync(`${stateName}.quarters.Q${this.actualDate.quarter}`, {
 				val: calculationRounded.priceQuarter,
 				ack: true
 			});
-			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.financialCategory}.quarters.Q${actualDate.quarter}`, calculationRounded.priceQuarter);
+			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.financialCategory}.quarters.Q${this.actualDate.quarter}`, calculationRounded.priceQuarter);
 		}
 
-		stateName = `${this.namespace}.${stateDetails.deviceName}.${actualDate.year}.${stateDetails.financialCategory}`;
-		if (storeSettings.storeWeeks) await this.setStateChangedAsync(`${this.getWeekArchiveRoot(stateDetails.deviceName, stateDetails.financialCategory)}.weeks.${actualDate.week}`, {
+		stateName = `${this.namespace}.${stateDetails.deviceName}.${this.actualDate.year}.${stateDetails.financialCategory}`;
+		if (this.config.store_weeks) await this.setStateChangedAsync(`${this.getWeekArchiveRoot(stateDetails.deviceName, stateDetails.financialCategory)}.weeks.${this.actualDate.week}`, {
 			val: calculationRounded.priceWeek,
 			ack: true
 		});
-		if (storeSettings.storeMonths) await this.setStateChangedAsync(`${stateName}.months.${actualDate.month}`, {
+		if (this.config.store_months) await this.setStateChangedAsync(`${stateName}.months.${this.actualDate.month}`, {
 			val: calculationRounded.priceMonth,
 			ack: true
 		});
-		if (storeSettings.storeQuarters) await this.setStateChangedAsync(`${stateName}.quarters.Q${actualDate.quarter}`, {
+		if (this.config.store_quarters) await this.setStateChangedAsync(`${stateName}.quarters.Q${this.actualDate.quarter}`, {
 			val: calculationRounded.priceQuarter,
 			ack: true
 		});
@@ -1255,9 +1250,10 @@ class Sourceanalytix extends utils.Adapter {
 			await this.setStateChangedAsync(`${stateName}.${state}`, {val: value, ack: true});
 			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.headCategory}.${state}`, value);
 		}
+		await this.writeBillingYear(stateID, 'quantity', calculationRounded.consumedYear);
 
 		if (this.config.store_weeks || this.config.store_months || this.config.store_quarters) {
-			await this.setStateChangedAsync(`${this.namespace}.${stateDetails.deviceName}.${actualDate.year}.${stateDetails.headCategory}Cumulative`, {
+			await this.setStateChangedAsync(`${this.namespace}.${stateDetails.deviceName}.${this.actualDate.year}.${stateDetails.headCategory}Cumulative`, {
 				val: calculationRounded.consumedYear,
 				ack: true
 			});
@@ -1270,31 +1266,31 @@ class Sourceanalytix extends utils.Adapter {
 			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.headCategory}.currentWeek.${weekdays[date.getDay()]}`, calculationRounded.consumedDay);
 		}
 		if (this.config.currentYearWeek && this.isWeekInCurrentYear()) {
-			await this.setStateChangedAsync(`${stateName}.weeks.${actualDate.week}`, {
+			await this.setStateChangedAsync(`${stateName}.weeks.${this.actualDate.week}`, {
 				val: calculationRounded.consumedWeek,
 				ack: true
 			});
-			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.headCategory}.weeks.${actualDate.week}`, calculationRounded.consumedWeek);
+			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.headCategory}.weeks.${this.actualDate.week}`, calculationRounded.consumedWeek);
 		}
 		if (this.config.currentYearMonth) {
-			await this.setStateChangedAsync(`${stateName}.months.${actualDate.month}`, {
+			await this.setStateChangedAsync(`${stateName}.months.${this.actualDate.month}`, {
 				val: calculationRounded.consumedMonth,
 				ack: true
 			});
-			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.headCategory}.months.${actualDate.month}`, calculationRounded.consumedMonth);
+			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.headCategory}.months.${this.actualDate.month}`, calculationRounded.consumedMonth);
 		}
 		if (this.config.currentYearQuarter) {
-			await this.setStateChangedAsync(`${stateName}.quarters.Q${actualDate.quarter}`, {
+			await this.setStateChangedAsync(`${stateName}.quarters.Q${this.actualDate.quarter}`, {
 				val: calculationRounded.consumedQuarter,
 				ack: true
 			});
-			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.headCategory}.quarters.Q${actualDate.quarter}`, calculationRounded.consumedQuarter);
+			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.headCategory}.quarters.Q${this.actualDate.quarter}`, calculationRounded.consumedQuarter);
 		}
 
-		stateName = `${this.namespace}.${stateDetails.deviceName}.${actualDate.year}.${stateDetails.headCategory}`;
-		if (storeSettings.storeWeeks) await this.setStateChangedAsync(`${this.getWeekArchiveRoot(stateDetails.deviceName, stateDetails.headCategory)}.weeks.${actualDate.week}`, {val: calculationRounded.consumedWeek, ack: true});
-		if (storeSettings.storeMonths) await this.setStateChangedAsync(`${stateName}.months.${actualDate.month}`, {val: calculationRounded.consumedMonth, ack: true});
-		if (storeSettings.storeQuarters) await this.setStateChangedAsync(`${stateName}.quarters.Q${actualDate.quarter}`, {val: calculationRounded.consumedQuarter, ack: true});
+		stateName = `${this.namespace}.${stateDetails.deviceName}.${this.actualDate.year}.${stateDetails.headCategory}`;
+		if (this.config.store_weeks) await this.setStateChangedAsync(`${this.getWeekArchiveRoot(stateDetails.deviceName, stateDetails.headCategory)}.weeks.${this.actualDate.week}`, {val: calculationRounded.consumedWeek, ack: true});
+		if (this.config.store_months) await this.setStateChangedAsync(`${stateName}.months.${this.actualDate.month}`, {val: calculationRounded.consumedMonth, ack: true});
+		if (this.config.store_quarters) await this.setStateChangedAsync(`${stateName}.quarters.Q${this.actualDate.quarter}`, {val: calculationRounded.consumedQuarter, ack: true});
 	}
 
 	/**
@@ -1306,13 +1302,13 @@ class Sourceanalytix extends utils.Adapter {
 		if (!activeState || !activeState.stateDetails) return null;
 		const details = activeState.stateDetails;
 		return statisticsJson.createStatisticsSnapshot({
-			year: actualDate.year,
+			year: this.actualDate.year,
 			sourceId: stateID,
 			sourceName: details.alias || details.name,
 			unit: details.useUnit,
 			quantityType: details.headCategory,
 			financialType: details.financialCategory,
-			currency: useCurrency,
+			currency: this.currency,
 			consumption: details.consumption,
 			costs: details.costs,
 			meterValues: details.meter_values,
@@ -1713,6 +1709,7 @@ class Sourceanalytix extends utils.Adapter {
 		let total = null;
 		let totalUnit = null;
 		let pulsesPerUnit;
+		let energyPerUnit;
 		const activeState = this.activeStates[sourceId];
 		if (activeState && activeState.stateDetails && activeState.calcValues && !activeState.firstActivation) {
 			total = Number(activeState.calcValues.cumulativeValue);
@@ -1724,10 +1721,11 @@ class Sourceanalytix extends utils.Adapter {
 				|| calculation.resolveUnit(object && object.common ? object.common.unit : undefined, unitConfig);
 			if (!sourceUnit) return context;
 			pulsesPerUnit = custom ? custom.pulsesPerUnit : undefined;
+			energyPerUnit = custom ? custom.energyPerUnit : undefined;
 			if (calculation.isIntegratedUnit(sourceUnit, unitConfig) || (custom && custom.incrementValues === true)) {
 				// Power, pulse rates and increments start their own total at 0 (#74, #479)
 				for (const [priceDefinition, priceConfig] of Object.entries(pricesConfig)) {
-					if (calculation.areUnitsCompatible(unitConfig[sourceUnit], unitConfig[priceConfig.unitType], pulsesPerUnit)) context.readings[priceDefinition] = 0;
+					if (calculation.areUnitsCompatible(unitConfig[sourceUnit], unitConfig[priceConfig.unitType], pulsesPerUnit, energyPerUnit)) context.readings[priceDefinition] = 0;
 				}
 				return context;
 			}
@@ -1737,7 +1735,7 @@ class Sourceanalytix extends utils.Adapter {
 		}
 		if (!Number.isFinite(total) || !totalUnit) return context;
 		for (const [priceDefinition, priceConfig] of Object.entries(pricesConfig)) {
-			const converted = calculation.convertUnitValue(Number(total), unitConfig[totalUnit], unitConfig[priceConfig.unitType], pulsesPerUnit);
+			const converted = calculation.convertUnitValue(Number(total), unitConfig[totalUnit], unitConfig[priceConfig.unitType], pulsesPerUnit, energyPerUnit);
 			if (converted !== null && Number.isFinite(converted)) context.readings[priceDefinition] = Number(converted.toFixed(6));
 		}
 		return context;
@@ -2128,7 +2126,7 @@ class Sourceanalytix extends utils.Adapter {
 				);
 
 				// Load start value from config to memory (avoid wrong calculations at meter reset, set to 0 if empty)
-				const valueAtDeviceReset = (customData.valueAtDeviceReset || customData.valueAtDeviceReset === 0) ? customData.valueAtDeviceReset : null;
+				let valueAtDeviceReset = (customData.valueAtDeviceReset || customData.valueAtDeviceReset === 0) ? customData.valueAtDeviceReset : null;
 
 				// Read current known total value to memory (if present)
 				let cumulativeValue = await this.getCumulatedValue(stateID, newDeviceName);
@@ -2160,6 +2158,8 @@ class Sourceanalytix extends utils.Adapter {
 
 				// Pulse counters: pulses per unit of the price definition, and sources whose updates are increments (#74, #479)
 				const pulsesPerUnit = calculation.normalizePulsesPerUnit(customData.pulsesPerUnit);
+				// Gas and heating oil: kWh per m³ or litre for a price definition in kWh (#6, #935)
+				const energyPerUnit = calculation.normalizePulsesPerUnit(customData.energyPerUnit);
 				const integratedSource = calculation.isIntegratedUnit(useUnit, this.unitPriceDef.unitConfig);
 				const incrementValues = !integratedSource && customData.incrementValues === true;
 				const ownTotal = integratedSource || incrementValues;
@@ -2176,22 +2176,33 @@ class Sourceanalytix extends utils.Adapter {
 				} else if (useUnit) {
 					// Reject unit combinations that cannot be converted (#1278)
 					const targetUnit = this.unitPriceDef.pricesConfig[customData.selectedPrice].unitType;
-					if (!calculation.areUnitsCompatible(this.unitPriceDef.unitConfig[useUnit], this.unitPriceDef.unitConfig[targetUnit], pulsesPerUnit)) {
+					if (!calculation.areUnitsCompatible(this.unitPriceDef.unitConfig[useUnit], this.unitPriceDef.unitConfig[targetUnit], pulsesPerUnit, energyPerUnit)) {
 						this.log.error(`Unit ${useUnit} of ${stateID} cannot be converted to unit ${targetUnit} of price definition ${customData.selectedPrice}`);
 						if (['piece', 'piece/min'].includes(useUnit)) {
 							this.log.error(`Please enter "Pulses per unit" (for example 1000 for 1000 imp/kWh) or choose a price definition with unit piece`);
+						} else if (['Liter', 'Cubic_meter'].includes(this.unitPriceDef.unitConfig[useUnit].category) && this.unitPriceDef.unitConfig[targetUnit].category === 'Watt_hour') {
+							this.log.error(`Please enter "kWh per unit" (gas: calorific value × correction factor from your gas bill, heating oil: about 10 kWh per litre) or choose a price definition in ${useUnit}`);
 						} else {
 							this.log.error(`Please choose a price definition with a matching unit (power sources need an energy unit such as kWh)`);
 						}
 						initError = true;
 					} else {
-						// Total, start values and offset are stored in the unit of the price definition and are not
-						// converted: a definition with another unit would read 48213 kWh as 48213 MWh (#1310)
+						// Total, start values and offset are stored in the unit of the price definition. After a
+						// change to another unit of the same kind (kWh to MWh, m³ to l) they are converted once,
+						// otherwise 48213 kWh would be read as 48213 MWh (#1310)
 						const outputUnit = await this.getOutputUnit(newDeviceName);
 						if (sourceOverview.isOutputUnitChanged(outputUnit, targetUnit, this.unitPriceDef.unitConfig)) {
-							this.log.error(`The data of ${stateID} is stored in ${outputUnit}, but price definition ${customData.selectedPrice} uses ${targetUnit}. Values are not converted between units.`);
-							this.log.error(`Please choose a price definition in ${outputUnit}, or delete the data of this source on the settings page to start again in ${targetUnit}`);
-							initError = true;
+							const factor = sourceOverview.getOutputUnitFactor(outputUnit, targetUnit, this.unitPriceDef.unitConfig);
+							if (factor === null) {
+								this.log.error(`The data of ${stateID} is stored in ${outputUnit}, but price definition ${customData.selectedPrice} uses ${targetUnit}, which cannot be converted.`);
+								this.log.error(`Please choose a price definition in ${outputUnit}, or delete the data of this source on the settings page to start again in ${targetUnit}`);
+								initError = true;
+							} else {
+								const converted = await this.convertOutputUnit(stateID, newDeviceName, customData, String(outputUnit), targetUnit, factor);
+								Object.assign(customData, converted);
+								cumulativeValue = Number((Number(cumulativeValue) * factor).toPrecision(12));
+								if (valueAtDeviceReset !== null && converted.valueAtDeviceReset !== undefined) valueAtDeviceReset = converted.valueAtDeviceReset;
+							}
 						}
 					}
 				}
@@ -2244,6 +2255,7 @@ class Sourceanalytix extends utils.Adapter {
 						meter_values: customData.meter_values,
 						name: commonData.name || 'No name known, please provide alias',
 						pulsesPerUnit,
+						energyPerUnit,
 						stateType: customData.selectedPrice,
 						stateUnit: useUnit,
 						useUnit: selectedPriceConfig.unitType,
@@ -2309,9 +2321,9 @@ class Sourceanalytix extends utils.Adapter {
 		}
 
 		const storeYearStatistics = !!(this.config.store_weeks || this.config.store_months || this.config.store_quarters);
-		await this.doLocalStateCreate(stateID, `${actualDate.year}.${stateDetails.headCategory}Cumulative`, `${stateDetails.headCategory}Cumulative`, true, !storeYearStatistics || !stateDetails.consumption);
-		await this.doLocalStateCreate(stateID, `${actualDate.year}.${stateDetails.financialCategory}Cumulative`, `${stateDetails.financialCategory}Cumulative`, true, !storeYearStatistics || !stateDetails.costs, false, useCurrency);
-		await this.doLocalStateCreate(stateID, `${actualDate.year}.readingCumulative`, 'Cumulative Reading of Year total', true, !storeYearStatistics);
+		await this.doLocalStateCreate(stateID, `${this.actualDate.year}.${stateDetails.headCategory}Cumulative`, `${stateDetails.headCategory}Cumulative`, true, !storeYearStatistics || !stateDetails.consumption);
+		await this.doLocalStateCreate(stateID, `${this.actualDate.year}.${stateDetails.financialCategory}Cumulative`, `${stateDetails.financialCategory}Cumulative`, true, !storeYearStatistics || !stateDetails.costs, false, this.currency);
+		await this.doLocalStateCreate(stateID, `${this.actualDate.year}.readingCumulative`, 'Cumulative Reading of Year total', true, !storeYearStatistics);
 	}
 
 	/**
@@ -2320,8 +2332,8 @@ class Sourceanalytix extends utils.Adapter {
 	 * @param {string} stateID - Source state ID
 	 */
 	async ensureWeekArchiveState(stateID) {
-		if (!this.config.store_weeks || this.isWeekInCurrentYear() || !actualDate.week) return;
-		await this.doLocalStateCreate(stateID, `weeks.${actualDate.week}`, actualDate.week, false, false, false, undefined, actualDate.weekYear);
+		if (!this.config.store_weeks || this.isWeekInCurrentYear() || !this.actualDate.week) return;
+		await this.doLocalStateCreate(stateID, `weeks.${this.actualDate.week}`, this.actualDate.week, false, false, false, undefined, this.actualDate.weekYear);
 	}
 
 	/**
@@ -2387,10 +2399,15 @@ class Sourceanalytix extends utils.Adapter {
 				for (const state of basicPreviousStates) {
 					await this.doLocalStateCreate(stateID, state, state, false, false, true);
 				}
-			} else if (stateDeletion) {
+			} else {
 				for (const state of basicPreviousStates) {
 					await this.doLocalStateCreate(stateID, state, state, false, true, true);
 				}
+			}
+
+			// Billing year that starts in another month than January (#2, #496, #595)
+			for (const state of billingStates) {
+				await this.doLocalStateCreate(stateID, state, state, false, !this.isBillingYearActive(), true);
 			}
 
 			// Create state for cumulative reading
@@ -2402,6 +2419,7 @@ class Sourceanalytix extends utils.Adapter {
 
 			// Recover a calendar reset missed while the adapter was stopped.
 			await this.processPeriodRollover(stateID, new Date());
+			await this.refreshBillingYear(stateID, new Date());
 
 			// Handle calculation
 			const value = await this.getForeignStateAsync(stateID);
@@ -2481,7 +2499,7 @@ class Sourceanalytix extends utils.Adapter {
 				return;
 			}
 		}
-		if (calcBlock) return; // cancel operation if calculation block is activate
+		if (this.calcBlock) return; // cancel operation if calculation block is activate
 		try {
 			const stateID = id;
 			const previousSnapshot = this.sourceObjectSnapshots.get(stateID);
@@ -2539,7 +2557,7 @@ class Sourceanalytix extends utils.Adapter {
 			} else if (this.activeStates[stateID]) {
 				this.stopStatisticsJsonUpdates(stateID);
 				delete this.activeStates[stateID];
-				delete previousCalculationRounded[stateID];
+				delete this.previousCalculationRounded[stateID];
 				this.unsubscribeForeignStates(stateID);
 				this.log.info(`Source state ${stateID} was deleted; SourceAnalytix disabled it while retaining calculated history`);
 			}
@@ -2616,7 +2634,7 @@ class Sourceanalytix extends utils.Adapter {
 			}
 			return;
 		}
-		if (calcBlock && !fromQueue) {
+		if (this.calcBlock && !fromQueue) {
 			// Values arriving during a rollover are processed afterwards, not dropped (#1270)
 			if (this.queueStateChanges && state && this.queuedStateChanges.length < 10000) this.queuedStateChanges.push({id, state});
 			return;
@@ -2891,10 +2909,75 @@ class Sourceanalytix extends utils.Adapter {
 				},
 			},
 		});
+		if (changes.month) await this.refreshBillingYear(stateID, date);
 		await this.writeCurrentPeriodValuesAfterReset(stateID, Number(reading), date);
 		await this.persistPeriodMemory(stateID, currentPeriods);
 		await this.refreshStatisticsJson(stateID);
 		return true;
+	}
+
+	/**
+	 * Whether a billing year that starts in another month than January is configured (#2).
+	 * It is derived from the month archives, so it needs "Months" in the year statistics.
+	 * @returns {boolean} True when the billing year states are written
+	 */
+	isBillingYearActive() {
+		const config = this.config || {};
+		const startMonth = Number(config.billingStartMonth);
+		return Number.isInteger(startMonth) && startMonth >= 2 && startMonth <= 12 && !!config.store_months;
+	}
+
+	/**
+	 * Recalculate how far the billing year differs from the calendar year, from the month
+	 * archives, and write the previous billing year (#2, #496, #595). Runs at the start of a
+	 * source and at every change of month.
+	 * @param {string} stateID - Source state ID
+	 * @param {Date} date - Current date
+	 */
+	async refreshBillingYear(stateID, date) {
+		const activeState = this.activeStates[stateID];
+		if (!this.billingOffsets) this.billingOffsets = {};
+		delete this.billingOffsets[stateID];
+		if (!activeState || !activeState.stateDetails || !this.isBillingYearActive()) return;
+		const details = activeState.stateDetails;
+		const plan = calculation.getBillingYearMonths(date, Number(this.config.billingStartMonth));
+		const offsets = Object.fromEntries([]);
+		for (const [kind, category, enabled] of [
+			['quantity', details.headCategory, details.consumption],
+			['costs', details.financialCategory, details.costs],
+		]) {
+			if (!enabled) continue;
+			const sum = async list => {
+				let total = 0;
+				for (const {year, month} of list) {
+					const state = await this.getStateAsync(`${details.deviceName}.${year}.${category}.months.${months[month - 1]}`);
+					const value = state ? this.parsePriceValue(state.val) : null;
+					if (value !== null) total += value;
+				}
+				return total;
+			};
+			offsets[kind] = await sum(plan.add) - await sum(plan.subtract);
+			const previous = await sum(plan.previous);
+			const rounded = kind === 'costs' ? await this.roundCosts(previous, stateID) : await this.roundDigits(previous, stateID);
+			await this.setStateChangedAsync(`${details.deviceName}.currentYear.${category}.06_previousBillingYear`, {val: rounded, ack: true});
+		}
+		this.billingOffsets[stateID] = offsets;
+	}
+
+	/**
+	 * Write the running billing year: calendar year plus the difference from the archives (#2).
+	 * @param {string} stateID - Source state ID
+	 * @param {'quantity' | 'costs'} kind - Consumption or costs
+	 * @param {number} yearValue - Value of the running calendar year
+	 */
+	async writeBillingYear(stateID, kind, yearValue) {
+		const offsets = this.billingOffsets && this.billingOffsets[stateID];
+		if (!offsets || offsets[kind] === undefined || !Number.isFinite(Number(yearValue))) return;
+		const details = this.activeStates[stateID].stateDetails;
+		const category = kind === 'costs' ? details.financialCategory : details.headCategory;
+		const value = Number(yearValue) + offsets[kind];
+		const rounded = kind === 'costs' ? await this.roundCosts(value, stateID) : await this.roundDigits(value, stateID);
+		await this.setStateChangedAsync(`${details.deviceName}.currentYear.${category}.06_currentBillingYear`, {val: rounded, ack: true});
 	}
 
 	/**
@@ -2996,6 +3079,7 @@ class Sourceanalytix extends utils.Adapter {
 			}
 		}
 		await this.refreshStatisticsJson(stateID);
+		await this.refreshBillingYear(stateID, new Date());
 	}
 
 	/**
@@ -3093,7 +3177,7 @@ class Sourceanalytix extends utils.Adapter {
 			Object.assign(calculationRounded, await this.addBasicPriceTotals(stateID, variableCosts, date));
 			await this.writeFinancialStates(stateID, calculationRounded, date);
 		}
-		previousCalculationRounded[stateID] = calculationRounded;
+		this.previousCalculationRounded[stateID] = calculationRounded;
 	}
 
 	/**
@@ -3107,7 +3191,7 @@ class Sourceanalytix extends utils.Adapter {
 					await this.runPeriodRollovers('midnight scheduler');
 				} catch (error) {
 					this.errorHandling(`[resetStartValues]`, error);
-					calcBlock = false; // Continue all calculations
+					this.calcBlock = false; // Continue all calculations
 				}
 			});
 
@@ -3120,13 +3204,13 @@ class Sourceanalytix extends utils.Adapter {
 					await this.runPeriodRollovers('safety check');
 				} catch (error) {
 					this.errorHandling(`[periodCheck]`, error);
-					calcBlock = false;
+					this.calcBlock = false;
 				}
 			}, 3600000);
 
 		} catch (error) {
 			this.errorHandling(`[resetStartValues]`, error);
-			calcBlock = false; // Continue all calculations
+			this.calcBlock = false; // Continue all calculations
 		}
 
 	}
@@ -3144,7 +3228,7 @@ class Sourceanalytix extends utils.Adapter {
 		} finally {
 			// A rollover that started meanwhile keeps the block and replays afterwards
 			if (!this.rolloverRunning) {
-				calcBlock = false;
+				this.calcBlock = false;
 				this.queueStateChanges = false;
 			}
 		}
@@ -3163,7 +3247,7 @@ class Sourceanalytix extends utils.Adapter {
 			return 0;
 		}
 		this.rolloverRunning = true;
-		calcBlock = true;
+		this.calcBlock = true;
 		this.queueStateChanges = true;
 		let recovered = 0;
 		try {
@@ -3182,8 +3266,8 @@ class Sourceanalytix extends utils.Adapter {
 			}
 		} finally {
 			this.rolloverRunning = false;
-			if (delay) this.clearTimeout(delay);
-			delay = this.setTimeout(() => {
+			if (this.calcBlockTimer) this.clearTimeout(this.calcBlockTimer);
+			this.calcBlockTimer = this.setTimeout(() => {
 				this.replayQueuedStateChanges().catch(error => this.errorHandling('[runPeriodRollovers] replay', error));
 			}, 500);
 		}
@@ -3227,7 +3311,7 @@ class Sourceanalytix extends utils.Adapter {
 				if (!previousPeriods) continue;
 				const changes = calculation.getPeriodChanges(previousPeriods, this.getPeriodSnapshot(date));
 				// Only close when a day rollover follows and the in-memory dates still describe the ending day
-				if (!changes.day || actualDate.date !== previousPeriods.date) continue;
+				if (!changes.day || this.actualDate.date !== previousPeriods.date) continue;
 
 				this.log.debug(`[closePowerIntervals] Booking ${previousPower} W from ${new Date(previousTimestamp).toISOString()} up to the period boundary for ${stateID}`);
 				await this.calculationHandler(stateID, {
@@ -3342,7 +3426,7 @@ class Sourceanalytix extends utils.Adapter {
 
 		try {
 			const stateDetails = this.activeStates[stateID].stateDetails;
-			const dateRoot = isCurrent ? `currentYear` : (yearRoot === undefined ? actualDate.year : yearRoot);
+			const dateRoot = isCurrent ? `currentYear` : (yearRoot === undefined ? this.actualDate.year : yearRoot);
 			let stateName = null;
 
 			// Common object content
@@ -3414,7 +3498,7 @@ class Sourceanalytix extends utils.Adapter {
 				if (!deleteState && stateDetails.costs) {
 
 				    //Use cost unit as defined in admin settings (currency)
-					commonData.unit = useCurrency; // Switch Unit to money
+					commonData.unit = this.currency; // Switch Unit to money
 
 					switch (stateDetails.financialCategory) {
 
@@ -3471,7 +3555,6 @@ class Sourceanalytix extends utils.Adapter {
 	 * @param {object} commonData - common data content
 	 */
 	async localSetObject(stateName, commonData) {
-		this.validStates[stateName] = commonData;
 		// Ensure name and unit changes are propagated
 		await this.extendObjectIfChanged(stateName, {
 			type: 'state',
@@ -3491,11 +3574,9 @@ class Sourceanalytix extends utils.Adapter {
 	 */
 	async localDeleteState(stateName) {
 		try {
-			if (stateDeletion) {
-				const obj = await this.getObjectAsync(stateName);
-				if (obj) {
-					await this.delObjectAsync(stateName);
-				}
+			const obj = await this.getObjectAsync(stateName);
+			if (obj) {
+				await this.delObjectAsync(stateName);
 			}
 		} catch {
 			// do nothing
@@ -3585,6 +3666,7 @@ class Sourceanalytix extends utils.Adapter {
 					this.unitPriceDef.unitConfig[stateDetails.stateUnit],
 					this.unitPriceDef.unitConfig[stateDetails.useUnit],
 					stateDetails.pulsesPerUnit,
+					stateDetails.energyPerUnit,
 				);
 			}
 
@@ -3753,7 +3835,6 @@ class Sourceanalytix extends utils.Adapter {
 			this.log.debug(`[calculationHandler] ${stateID} set cumulated value ${reading}`);
 			// Update current value to memory
 			activeState.calcValues.cumulativeValue = reading;
-			// this.visWidgetJson[stateID].cumulativeValue = reading;
 			this.log.debug(`[calculationHandler] ActiveStatesArray ${JSON.stringify(activeState)})`);
 
 			// Write current reading at device root
@@ -3765,7 +3846,7 @@ class Sourceanalytix extends utils.Adapter {
 
 			// Write current reading at year statistics
 			if (this.config.store_weeks || this.config.store_months || 	this.config.store_quarters){
-				await this.setStateChangedAsync(`${stateDetails.deviceName}.${actualDate.year}.readingCumulative`, {
+				await this.setStateChangedAsync(`${stateDetails.deviceName}.${this.actualDate.year}.readingCumulative`, {
 					val: reading,
 					ack: true
 				});
@@ -3780,16 +3861,13 @@ class Sourceanalytix extends utils.Adapter {
 
 			// 	}
 
-			//TODO 0.5: Implement periods
-			// temporary set to Zero, this value will be used later to handle period calculations
-			const reading_start = 0; //obj_cust.start_meassure;
 			const parsedUnitPrice = this.parsePriceValue(statePrices.unitPrice);
 			const unitPrice = parsedUnitPrice === null ? 0 : parsedUnitPrice;
 			if (stateDetails.costs && parsedUnitPrice === null) {
 				this.log.warn(`[calculationHandler] Unit price ${JSON.stringify(statePrices.unitPrice)} for ${stateID} is not numeric, using 0 to avoid invalid cost calculations`);
 			}
 
-			this.log.debug(`[calculationHandler] PreviousCalculationRounded for ${stateID} : ${JSON.stringify(previousCalculationRounded[stateID])}`);
+			this.log.debug(`[calculationHandler] PreviousCalculationRounded for ${stateID} : ${JSON.stringify(this.previousCalculationRounded[stateID])}`);
 
 			// Store meter values
 			if (stateDetails.meter_values === true) {
@@ -3807,38 +3885,38 @@ class Sourceanalytix extends utils.Adapter {
 						this.recordStatisticsValue(stateID, `currentYear.meterReadings.currentWeek.${weekdays[date.getDay()]}`, readingRounded);
 					}
 					if (this.config.currentYearWeek && this.isWeekInCurrentYear()) {
-						await this.setStateChangedAsync(`${stateName}.weeks.${actualDate.week}`, {
+						await this.setStateChangedAsync(`${stateName}.weeks.${this.actualDate.week}`, {
 							val: readingRounded,
 							ack: true
 						});
-						this.recordStatisticsValue(stateID, `currentYear.meterReadings.weeks.${actualDate.week}`, readingRounded);
+						this.recordStatisticsValue(stateID, `currentYear.meterReadings.weeks.${this.actualDate.week}`, readingRounded);
 					}
 					if (this.config.currentYearMonth) {
-						await this.setStateChangedAsync(`${stateName}.months.${actualDate.month}`, {
+						await this.setStateChangedAsync(`${stateName}.months.${this.actualDate.month}`, {
 							val: readingRounded,
 							ack: true
 						});
-						this.recordStatisticsValue(stateID, `currentYear.meterReadings.months.${actualDate.month}`, readingRounded);
+						this.recordStatisticsValue(stateID, `currentYear.meterReadings.months.${this.actualDate.month}`, readingRounded);
 					}
 					if (this.config.currentYearQuarter) {
-						await this.setStateChangedAsync(`${stateName}.quarters.Q${actualDate.quarter}`, {
+						await this.setStateChangedAsync(`${stateName}.quarters.Q${this.actualDate.quarter}`, {
 							val: readingRounded,
 							ack: true
 						});
-						this.recordStatisticsValue(stateID, `currentYear.meterReadings.quarters.Q${actualDate.quarter}`, readingRounded);
+						this.recordStatisticsValue(stateID, `currentYear.meterReadings.quarters.Q${this.actualDate.quarter}`, readingRounded);
 					}
-					stateName = `${`${this.namespace}.${stateDetails.deviceName}`}.${actualDate.year}.meterReadings`;
-					if (storeSettings.storeWeeks) await this.setStateChangedAsync(`${this.getWeekArchiveRoot(stateDetails.deviceName, 'meterReadings')}.weeks.${actualDate.week}`, {
+					stateName = `${`${this.namespace}.${stateDetails.deviceName}`}.${this.actualDate.year}.meterReadings`;
+					if (this.config.store_weeks) await this.setStateChangedAsync(`${this.getWeekArchiveRoot(stateDetails.deviceName, 'meterReadings')}.weeks.${this.actualDate.week}`, {
 						val: readingRounded,
 						ack: true
 					});
 					// Month
-					if (storeSettings.storeMonths) await this.setStateChangedAsync(`${stateName}.months.${actualDate.month}`, {
+					if (this.config.store_months) await this.setStateChangedAsync(`${stateName}.months.${this.actualDate.month}`, {
 						val: readingRounded,
 						ack: true
 					});
 					// Quarter
-					if (storeSettings.storeQuarters) await this.setStateChangedAsync(`${stateName}.quarters.Q${actualDate.quarter}`, {
+					if (this.config.store_quarters) await this.setStateChangedAsync(`${stateName}.quarters.Q${this.actualDate.quarter}`, {
 						val: readingRounded,
 						ack: true
 					});
@@ -3854,16 +3932,16 @@ class Sourceanalytix extends utils.Adapter {
 				year: this.getNumberOrDefault(calcValues.start_year, reading),
 			};
 			const calculations = {
-				consumedDay: ((reading - startValues.day) - reading_start),
-				consumedWeek: ((reading - startValues.week) - reading_start),
-				consumedMonth: ((reading - startValues.month) - reading_start),
-				consumedQuarter: ((reading - startValues.quarter) - reading_start),
-				consumedYear: ((reading - startValues.year) - reading_start),
-				priceDay: unitPrice * ((reading - startValues.day) - reading_start),
-				priceWeek: unitPrice * ((reading - startValues.week) - reading_start),
-				priceMonth: unitPrice * ((reading - startValues.month) - reading_start),
-				priceQuarter: unitPrice * ((reading - startValues.quarter) - reading_start),
-				priceYear: unitPrice * ((reading - startValues.year) - reading_start),
+				consumedDay: (reading - startValues.day),
+				consumedWeek: (reading - startValues.week),
+				consumedMonth: (reading - startValues.month),
+				consumedQuarter: (reading - startValues.quarter),
+				consumedYear: (reading - startValues.year),
+				priceDay: unitPrice * (reading - startValues.day),
+				priceWeek: unitPrice * (reading - startValues.week),
+				priceMonth: unitPrice * (reading - startValues.month),
+				priceQuarter: unitPrice * (reading - startValues.quarter),
+				priceYear: unitPrice * (reading - startValues.year),
 			};
 
 			this.log.debug(`[calculationHandler] Result of calculation: ${JSON.stringify(calculations)}`);
@@ -3892,7 +3970,6 @@ class Sourceanalytix extends utils.Adapter {
 			}
 			if (stateDetails.costs) Object.assign(calculationRounded, await this.addBasicPriceTotals(stateID, variableCosts, date));
 
-			// this.visWidgetJson[stateID].date = calculationRounded;
 			this.log.debug(`[calculationHandler] Result of rounding: ${JSON.stringify(calculations)}`);
 
 			if (stateDetails.consumption) await this.writeConsumptionStates(stateID, calculationRounded, date);
@@ -3904,8 +3981,7 @@ class Sourceanalytix extends utils.Adapter {
 			}
 
 			// Store results of current calculation to memory
-			//ToDo 0.4.9 : Build JSON array for current values to have widget & information easy accessible in vis
-			previousCalculationRounded[stateID] = calculationRounded;
+			this.previousCalculationRounded[stateID] = calculationRounded;
 
 			this.log.debug(`[calculationHandler] Meter Calculation executed consumed data for ${stateID} : ${JSON.stringify(calculationRounded)}`);
 
@@ -3915,19 +3991,6 @@ class Sourceanalytix extends utils.Adapter {
 		}
 
 	}
-
-	/**
-	 *	Initiate json array for vis widget
-	 *  @param {string} [stateID] - state id of source value
-	 */
-	// async buildVisWidgetJson(stateID){
-	// 	this.log.debug(`[buildVisWidgetJson] Start building VisWidgetJson for ${stateID}`);
-	// 	this.visWidgetJson[stateID] = {
-	// 		unit: this.activeStates[stateID].stateDetails.useUnit,
-	// 		currency: useCurrency
-	// 	};
-	// 	this.log.debug(`[buildVisWidgetJson] ${stateID} : ${JSON.stringify(this.visWidgetJson[stateID])}`);
-	// }
 
 	/**
 	 * Decimals to apply for a source. Active sources always contain an explicit setting.
@@ -4116,28 +4179,19 @@ class Sourceanalytix extends utils.Adapter {
 		const today = new Date(); // Get current date in Unix time format
 		// Store current used dates to memory
 		const previousDates = {
-			date: actualDate.date,
-			day: actualDate.day,
-			week: actualDate.week,
-			weekYear: actualDate.weekYear,
-			month: actualDate.month,
-			quarter: actualDate.quarter,
-			year: actualDate.year
+			date: this.actualDate.date,
+			day: this.actualDate.day,
+			week: this.actualDate.week,
+			weekYear: this.actualDate.weekYear,
+			month: this.actualDate.month,
+			quarter: this.actualDate.quarter,
+			year: this.actualDate.year
 		};
 
 		// Write current dates to memory
-		Object.assign(actualDate, this.getPeriodSnapshot(today));
+		Object.assign(this.actualDate, this.getPeriodSnapshot(today));
 
 		return previousDates;
-	}
-
-	/**
-	 * ISO week number with leading zero (01–53).
-	 * @param {Date} d - Current date (like initiated with new Date())
-	 * @returns {string} Two-digit ISO week number
-	 */
-	getWeekNumber(d) {
-		return calculation.getIsoWeek(d).week;
 	}
 
 	/**
@@ -4147,7 +4201,7 @@ class Sourceanalytix extends utils.Adapter {
 	 * @returns {boolean} True if week and calendar year match
 	 */
 	isWeekInCurrentYear() {
-		return actualDate.weekYear === undefined || actualDate.weekYear === actualDate.year;
+		return this.actualDate.weekYear === undefined || this.actualDate.weekYear === this.actualDate.year;
 	}
 
 	/**
@@ -4157,7 +4211,7 @@ class Sourceanalytix extends utils.Adapter {
 	 * @returns {string} Full state ID prefix without ".weeks.<week>"
 	 */
 	getWeekArchiveRoot(deviceName, category) {
-		const weekYear = actualDate.weekYear === undefined ? actualDate.year : actualDate.weekYear;
+		const weekYear = this.actualDate.weekYear === undefined ? this.actualDate.year : this.actualDate.weekYear;
 		return `${this.namespace}.${deviceName}.${weekYear}.${category}`;
 	}
 
@@ -4211,6 +4265,8 @@ class Sourceanalytix extends utils.Adapter {
 			value,
 			this.unitPriceDef.unitConfig[activeState.stateDetails.stateUnit],
 			this.unitPriceDef.unitConfig[activeState.stateDetails.useUnit],
+			activeState.stateDetails.pulsesPerUnit,
+			activeState.stateDetails.energyPerUnit,
 		);
 		return Number.isFinite(converted) ? converted : null;
 	}
@@ -4492,10 +4548,56 @@ class Sourceanalytix extends utils.Adapter {
 				await this.persistDynamicCostMemory(job.stateID, activeState.dynamicCosts);
 			}
 			await this.refreshStatisticsJson(job.stateID);
+			await this.refreshBillingYear(job.stateID, new Date());
 			this.log.info(`Costs of ${job.stateID} recalculated from ${new Date(from).toISOString()} for ${job.periods.length} periods`);
 		}
 		await writeProgress(false);
 		return result;
+	}
+
+	/**
+	 * Convert the stored data of a source into the unit of its price definition (#1310): every
+	 * state of the output folder in the old unit (total, consumption, meter readings, archives),
+	 * the cost tracker and the start values, offset and pending meter swap in the settings.
+	 * Costs keep their values.
+	 * @param {string} stateID - Source state ID
+	 * @param {string} deviceName - Output folder
+	 * @param {Record<string, unknown>} customData - SourceAnalytix settings of the source
+	 * @param {string} fromUnit - Unit of the stored data
+	 * @param {string} toUnit - Unit of the price definition
+	 * @param {number} factor - Factor from fromUnit to toUnit
+	 * @returns {Promise<Record<string, unknown>>} Converted settings
+	 */
+	async convertOutputUnit(stateID, deviceName, customData, fromUnit, toUnit, factor) {
+		const scale = value => Number((value * factor).toPrecision(12));
+		const objects = await this.getForeignObjectsAsync(`${this.namespace}.${deviceName}.*`, 'state') || {};
+		let count = 0;
+		for (const [id, object] of Object.entries(objects)) {
+			if (!object || !object.common || object.common.unit !== fromUnit) continue;
+			const state = await this.getForeignStateAsync(id);
+			const value = state ? this.parsePriceValue(state.val) : null;
+			if (value !== null) await this.setForeignStateAsync(id, {val: scale(value), ack: true});
+			await this.extendForeignObjectAsync(id, {common: {unit: toUnit}});
+			count++;
+		}
+		const memoryId = `${this.namespace}.${deviceName}.dynamicCostMemory`;
+		const memoryState = await this.getForeignStateAsync(memoryId);
+		if (memoryState && typeof memoryState.val === 'string' && memoryState.val) {
+			try {
+				const memory = JSON.parse(memoryState.val);
+				const lastReading = this.parsePriceValue(memory.lastReading);
+				if (lastReading !== null) {
+					memory.lastReading = scale(lastReading);
+					await this.setForeignStateAsync(memoryId, {val: JSON.stringify(memory), ack: true});
+				}
+			} catch {
+				// An unreadable cost tracker is rebuilt from the next reading
+			}
+		}
+		const converted = sourceActions.convertSourceSettings(customData, factor);
+		if (Object.keys(converted).length) await this.persistSourceMemory(stateID, converted);
+		this.log.warn(`Converted the data of ${stateID} from ${fromUnit} to ${toUnit} (factor ${factor}): ${count} states, start values and offset. Costs are unchanged`);
+		return converted;
 	}
 
 	/**
@@ -4581,7 +4683,7 @@ class Sourceanalytix extends utils.Adapter {
 			if (this.activeStates[sourceState]) {
 				this.stopStatisticsJsonUpdates(sourceState);
 				delete this.activeStates[sourceState];
-				delete previousCalculationRounded[sourceState];
+				delete this.previousCalculationRounded[sourceState];
 				this.unsubscribeForeignStates(sourceState);
 			}
 			const sourceObject = await this.getForeignObjectAsync(sourceState);
@@ -4859,7 +4961,7 @@ class Sourceanalytix extends utils.Adapter {
 			units: Object.keys(this.unitPriceDef.unitConfig),
 			// Category and power of ten of each unit, so the wizard checks units like the adapter (#1313)
 			unitInfo: {...this.unitPriceDef.unitConfig},
-			currency: useCurrency,
+			currency: this.currency,
 		};
 	}
 
@@ -4896,6 +4998,20 @@ class Sourceanalytix extends utils.Adapter {
 		if ('error' in resolved) return resolved;
 		if (command === 'setCumulative') return this.alignMeterReading(resolved.stateID, message.value, dryRun);
 		return this.applyMeterSwap(resolved.stateID, message.oldEnd, message.newStart, message.date, dryRun);
+	}
+
+	/**
+	 * Commands that change settings or data are accepted from Admin, scripts and Node-RED only.
+	 * Visualisations and web or socket clients, where restricted users may act, can read (#1305).
+	 * @param {string} command - Message command
+	 * @param {unknown} from - Sender, for example system.adapter.admin.0
+	 * @returns {boolean} Whether the sender may run the command
+	 */
+	isSenderAllowed(command, from) {
+		if (['getSources', 'checkProblems', 'findCandidates'].includes(command)) return true;
+		if (typeof from !== 'string') return false;
+		if (from === `system.adapter.${this.namespace}`) return true;
+		return /^system\.adapter\.(admin|javascript|node-red)\.\d+$/.test(from);
 	}
 
 	//Function to handle messages from State settings and provide Unit and Price definitions
@@ -4982,7 +5098,9 @@ class Sourceanalytix extends utils.Adapter {
 			case 'deleteSourceData': {
 				let response;
 				try {
-					response = await this.handleActionMessage(obj.command, obj.message || {});
+					response = this.isSenderAllowed(obj.command, obj.from)
+						? await this.handleActionMessage(obj.command, obj.message || {})
+						: {error: 'senderNotAllowed', message: `${obj.command} is not accepted from ${obj.from}`};
 				} catch (error) {
 					this.errorHandling(`[onMessage] ${obj.command}`, error);
 					response = {error: 'failed', message: error instanceof Error ? error.message : String(error)};
@@ -5009,9 +5127,9 @@ class Sourceanalytix extends utils.Adapter {
 				this.clearInterval(this.periodCheckInterval);
 				this.periodCheckInterval = null;
 			}
-			if (delay) {
-				this.clearTimeout(delay);
-				delay = null;
+			if (this.calcBlockTimer) {
+				this.clearTimeout(this.calcBlockTimer);
+				this.calcBlockTimer = null;
 			}
 			for (const timer of Object.values(this.statisticsJsonTimers)) {
 				this.clearTimeout(timer);

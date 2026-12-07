@@ -1,0 +1,47 @@
+name: Check admin bundle
+
+# admin/custom is built from src-admin and committed. This check fails when the
+# committed bundle does not match the sources (#1315). The release script rebuilds
+# it before every release commit; Dependabot updates of src-admin are skipped here.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src-admin/**"
+      - "admin/custom/**"
+  pull_request:
+    paths:
+      - "src-admin/**"
+      - "admin/custom/**"
+
+permissions:
+  contents: read
+
+jobs:
+  check-admin-bundle:
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.x'
+      # ESLint and its ioBroker config come from the root package
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix src-admin ci
+      - name: Type check and lint the settings page
+        working-directory: src-admin
+        run: |
+          npx tsc --noEmit -p .
+          npm run lint -- src
+      - name: Build the settings page
+        run: npm --prefix src-admin run build
+      - name: Compare with the committed bundle
+        run: |
+          if ! git diff --exit-code --stat -- admin/custom || [ -n "$(git status --porcelain -- admin/custom)" ]; then
+            echo "::error::admin/custom is out of date. Run npm run build:admin and commit admin/custom."
+            exit 1
+          fi

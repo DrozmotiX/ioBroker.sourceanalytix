@@ -37,6 +37,7 @@ import {
 import {
     ago,
     errorText,
+    isVolumeUnit,
     money,
     nf,
     parseNum,
@@ -83,6 +84,7 @@ const numericSettings = [
     'decimalsCosts',
     'maxPowerGap',
     'pulsesPerUnit',
+    'energyPerUnit',
     ...startFields,
 ];
 
@@ -196,6 +198,9 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
     const sourceUnit = source.sourceUnit || source.unit || '';
     const pulseSource = ['piece', 'piece/min'].includes(sourceUnit) && unit !== 'piece';
     const powerSource = source.kind === 'power' && !settings.incrementValues;
+    // Gas and heating oil with a price in kWh (#6, #935)
+    const unitInfo = overview.unitInfo || {};
+    const gasSource = isVolumeUnit(unitInfo, sourceUnit) && unitInfo[unit]?.category === 'Watt_hour';
     // Start values are checked like in the wizard, only changed fields block saving
     const startErrors = useMemo(() => {
         const values: Record<string, string> = {};
@@ -233,7 +238,10 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
         ) {
             return t('sa_errDecimals');
         }
-        if ((key === 'threshold' || key === 'maxPowerGap' || key === 'pulsesPerUnit') && parsed < 0) {
+        if (
+            (key === 'threshold' || key === 'maxPowerGap' || key === 'pulsesPerUnit' || key === 'energyPerUnit') &&
+            parsed < 0
+        ) {
             return t('sa_errNegative');
         }
         return '';
@@ -244,6 +252,7 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
         'decimalsCosts',
         'maxPowerGap',
         'pulsesPerUnit',
+        'energyPerUnit',
         'outputId',
     ];
     const invalidFields = checkedFields.filter(key => !!fieldError(key));
@@ -544,7 +553,7 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                                 />
                             ) : null}
                         </Box>
-                        {powerSource || pulseSource ? (
+                        {powerSource || pulseSource || gasSource ? (
                             <Box
                                 sx={{
                                     display: 'grid',
@@ -574,6 +583,18 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                                             numberError('pulsesPerUnit') ? t('sa_errNumber') : t('sa_pulsesPerUnitHelp')
                                         }
                                         onChange={e => set('pulsesPerUnit', e.target.value)}
+                                        slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                                    />
+                                ) : null}
+                                {gasSource ? (
+                                    <TextField
+                                        label={t('sa_energyPerUnit', sourceUnit)}
+                                        value={settings.energyPerUnit ?? ''}
+                                        error={numberError('energyPerUnit')}
+                                        helperText={
+                                            numberError('energyPerUnit') ? t('sa_errNumber') : t('sa_energyPerUnitHelp')
+                                        }
+                                        onChange={e => set('energyPerUnit', e.target.value)}
                                         slotProps={{ htmlInput: { inputMode: 'decimal' } }}
                                     />
                                 ) : null}
