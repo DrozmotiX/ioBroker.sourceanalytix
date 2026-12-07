@@ -11,6 +11,8 @@
 
 ![Overview of all sources](admin/readmeDocu/overview.png)
 
+> This adapter uses Sentry libraries to automatically report exceptions and code errors to the developers. See [What is Sentry.io](#what-is-sentryio-and-what-is-reported-to-the-servers-of-that-company) for details and how to switch it off.
+
 ## What does the adapter do?
 
 Most devices only tell you a meter reading (for example `48213 kWh` from a smart meter or a Shelly) or the current power (for example `850 W`). That number alone does not answer the questions you actually have: *How much did I use today? What did last month cost? Is this year better than last year? How much did my PV system earn?*
