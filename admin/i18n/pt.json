@@ -75,5 +75,19 @@
     "Delete data?": "Delete data?",
     "Period option off hint": "Switching this off deletes these states of all sources for the running year when you save. Values of earlier years stay.",
     "Switch off": "Switch off",
-    "piece": "peça"
+    "piece": "peça",
+    "Calendar year": "Ano civil",
+    "February": "fevereiro",
+    "March": "março",
+    "April": "abril",
+    "May": "maio",
+    "June": "junho",
+    "July": "julho",
+    "August": "agosto",
+    "September": "setembro",
+    "October": "outubro",
+    "November": "novembro",
+    "December": "dezembro",
+    "Billing year starts in": "O ano de faturação começa em",
+    "Billing year help": "Adiciona os estados 06_currentBillingYear e 06_previousBillingYear para um ano de faturação que não começa em janeiro. Requer \"Meses\" nas estatísticas anuais."
 }

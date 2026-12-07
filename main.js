@@ -24,6 +24,7 @@ const disableSentry = false;
 // Store all days and months
 const basicStates = ['01_currentDay', '02_currentWeek', '03_currentMonth', '04_currentQuarter', '05_currentYear'];
 const basicPreviousStates = ['01_previousDay', '02_previousWeek', '03_previousMonth', '04_previousQuarter', '05_previousYear'];
+const billingStates = ['06_currentBillingYear', '06_previousBillingYear'];
 const weekdays = JSON.parse('["07_Sunday","01_Monday","02_Tuesday","03_Wednesday","04_Thursday","05_Friday","06_Saturday"]');
 const months = JSON.parse('["01_January","02_February","03_March","04_April","05_May","06_June","07_July","08_August","09_September","10_October","11_November","12_December"]');
 const recoverPeriodsState = 'info.recoverPeriods';
@@ -88,6 +89,7 @@ class Sourceanalytix extends utils.Adapter {
 		this.currency = '€'; // System currency, read at start
 		this.actualDate = {}; // Running periods (day, week, month, quarter, year)
 		this.previousCalculationRounded = {}; // Last rounded results per source
+		this.billingOffsets = {}; // Source -> difference between billing year and calendar year (#2)
 	}
 
 	/**
@@ -1174,6 +1176,7 @@ class Sourceanalytix extends utils.Adapter {
 		for (const [state, value] of currentValues) {
 			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.financialCategory}.${state}`, value);
 		}
+		await this.writeBillingYear(stateID, 'costs', calculationRounded.priceYear);
 
 		if (this.config.store_weeks || this.config.store_months || this.config.store_quarters) {
 			await this.setStateChangedAsync(`${this.namespace}.${stateDetails.deviceName}.${this.actualDate.year}.${stateDetails.financialCategory}Cumulative`, {
@@ -1247,6 +1250,7 @@ class Sourceanalytix extends utils.Adapter {
 			await this.setStateChangedAsync(`${stateName}.${state}`, {val: value, ack: true});
 			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.headCategory}.${state}`, value);
 		}
+		await this.writeBillingYear(stateID, 'quantity', calculationRounded.consumedYear);
 
 		if (this.config.store_weeks || this.config.store_months || this.config.store_quarters) {
 			await this.setStateChangedAsync(`${this.namespace}.${stateDetails.deviceName}.${this.actualDate.year}.${stateDetails.headCategory}Cumulative`, {
@@ -2401,6 +2405,11 @@ class Sourceanalytix extends utils.Adapter {
 				}
 			}
 
+			// Billing year that starts in another month than January (#2, #496, #595)
+			for (const state of billingStates) {
+				await this.doLocalStateCreate(stateID, state, state, false, !this.isBillingYearActive(), true);
+			}
+
 			// Create state for cumulative reading
 			const stateName = 'cumulativeReading';
 			await this.doLocalStateCreate(stateID, stateName, 'Cumulative Reading', true);
@@ -2410,6 +2419,7 @@ class Sourceanalytix extends utils.Adapter {
 
 			// Recover a calendar reset missed while the adapter was stopped.
 			await this.processPeriodRollover(stateID, new Date());
+			await this.refreshBillingYear(stateID, new Date());
 
 			// Handle calculation
 			const value = await this.getForeignStateAsync(stateID);
@@ -2899,10 +2909,75 @@ class Sourceanalytix extends utils.Adapter {
 				},
 			},
 		});
+		if (changes.month) await this.refreshBillingYear(stateID, date);
 		await this.writeCurrentPeriodValuesAfterReset(stateID, Number(reading), date);
 		await this.persistPeriodMemory(stateID, currentPeriods);
 		await this.refreshStatisticsJson(stateID);
 		return true;
+	}
+
+	/**
+	 * Whether a billing year that starts in another month than January is configured (#2).
+	 * It is derived from the month archives, so it needs "Months" in the year statistics.
+	 * @returns {boolean} True when the billing year states are written
+	 */
+	isBillingYearActive() {
+		const config = this.config || {};
+		const startMonth = Number(config.billingStartMonth);
+		return Number.isInteger(startMonth) && startMonth >= 2 && startMonth <= 12 && !!config.store_months;
+	}
+
+	/**
+	 * Recalculate how far the billing year differs from the calendar year, from the month
+	 * archives, and write the previous billing year (#2, #496, #595). Runs at the start of a
+	 * source and at every change of month.
+	 * @param {string} stateID - Source state ID
+	 * @param {Date} date - Current date
+	 */
+	async refreshBillingYear(stateID, date) {
+		const activeState = this.activeStates[stateID];
+		if (!this.billingOffsets) this.billingOffsets = {};
+		delete this.billingOffsets[stateID];
+		if (!activeState || !activeState.stateDetails || !this.isBillingYearActive()) return;
+		const details = activeState.stateDetails;
+		const plan = calculation.getBillingYearMonths(date, Number(this.config.billingStartMonth));
+		const offsets = Object.fromEntries([]);
+		for (const [kind, category, enabled] of [
+			['quantity', details.headCategory, details.consumption],
+			['costs', details.financialCategory, details.costs],
+		]) {
+			if (!enabled) continue;
+			const sum = async list => {
+				let total = 0;
+				for (const {year, month} of list) {
+					const state = await this.getStateAsync(`${details.deviceName}.${year}.${category}.months.${months[month - 1]}`);
+					const value = state ? this.parsePriceValue(state.val) : null;
+					if (value !== null) total += value;
+				}
+				return total;
+			};
+			offsets[kind] = await sum(plan.add) - await sum(plan.subtract);
+			const previous = await sum(plan.previous);
+			const rounded = kind === 'costs' ? await this.roundCosts(previous, stateID) : await this.roundDigits(previous, stateID);
+			await this.setStateChangedAsync(`${details.deviceName}.currentYear.${category}.06_previousBillingYear`, {val: rounded, ack: true});
+		}
+		this.billingOffsets[stateID] = offsets;
+	}
+
+	/**
+	 * Write the running billing year: calendar year plus the difference from the archives (#2).
+	 * @param {string} stateID - Source state ID
+	 * @param {'quantity' | 'costs'} kind - Consumption or costs
+	 * @param {number} yearValue - Value of the running calendar year
+	 */
+	async writeBillingYear(stateID, kind, yearValue) {
+		const offsets = this.billingOffsets && this.billingOffsets[stateID];
+		if (!offsets || offsets[kind] === undefined || !Number.isFinite(Number(yearValue))) return;
+		const details = this.activeStates[stateID].stateDetails;
+		const category = kind === 'costs' ? details.financialCategory : details.headCategory;
+		const value = Number(yearValue) + offsets[kind];
+		const rounded = kind === 'costs' ? await this.roundCosts(value, stateID) : await this.roundDigits(value, stateID);
+		await this.setStateChangedAsync(`${details.deviceName}.currentYear.${category}.06_currentBillingYear`, {val: rounded, ack: true});
 	}
 
 	/**
@@ -3004,6 +3079,7 @@ class Sourceanalytix extends utils.Adapter {
 			}
 		}
 		await this.refreshStatisticsJson(stateID);
+		await this.refreshBillingYear(stateID, new Date());
 	}
 
 	/**
@@ -4472,6 +4548,7 @@ class Sourceanalytix extends utils.Adapter {
 				await this.persistDynamicCostMemory(job.stateID, activeState.dynamicCosts);
 			}
 			await this.refreshStatisticsJson(job.stateID);
+			await this.refreshBillingYear(job.stateID, new Date());
 			this.log.info(`Costs of ${job.stateID} recalculated from ${new Date(from).toISOString()} for ${job.periods.length} periods`);
 		}
 		await writeProgress(false);

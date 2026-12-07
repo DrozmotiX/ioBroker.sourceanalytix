@@ -75,5 +75,19 @@
     "Delete data?": "Delete data?",
     "Period option off hint": "Switching this off deletes these states of all sources for the running year when you save. Values of earlier years stay.",
     "Switch off": "Switch off",
-    "piece": "stuk"
+    "piece": "stuk",
+    "Calendar year": "Kalenderjaar",
+    "February": "februari",
+    "March": "maart",
+    "April": "april",
+    "May": "mei",
+    "June": "juni",
+    "July": "juli",
+    "August": "augustus",
+    "September": "september",
+    "October": "oktober",
+    "November": "november",
+    "December": "december",
+    "Billing year starts in": "Afrekenjaar begint in",
+    "Billing year help": "Voegt de states 06_currentBillingYear en 06_previousBillingYear toe voor een afrekenjaar dat niet in januari begint. Vereist \"Maanden\" in de jaarstatistiek."
 }

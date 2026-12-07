@@ -75,5 +75,19 @@
     "Delete data?": "Delete data?",
     "Period option off hint": "Switching this off deletes these states of all sources for the running year when you save. Values of earlier years stay.",
     "Switch off": "Switch off",
-    "piece": "piece"
+    "piece": "piece",
+    "Calendar year": "Calendar year",
+    "February": "February",
+    "March": "March",
+    "April": "April",
+    "May": "May",
+    "June": "June",
+    "July": "July",
+    "August": "August",
+    "September": "September",
+    "October": "October",
+    "November": "November",
+    "December": "December",
+    "Billing year starts in": "Billing year starts in",
+    "Billing year help": "Adds the states 06_currentBillingYear and 06_previousBillingYear for a billing year that does not start in January. Needs \"Months\" in the year statistics."
 }

@@ -75,5 +75,19 @@
     "Delete data?": "Delete data?",
     "Period option off hint": "Switching this off deletes these states of all sources for the running year when you save. Values of earlier years stay.",
     "Switch off": "Switch off",
-    "piece": "sztuka"
+    "piece": "sztuka",
+    "Calendar year": "Rok kalendarzowy",
+    "February": "luty",
+    "March": "marzec",
+    "April": "kwiecień",
+    "May": "maj",
+    "June": "czerwiec",
+    "July": "lipiec",
+    "August": "sierpień",
+    "September": "wrzesień",
+    "October": "październik",
+    "November": "listopad",
+    "December": "grudzień",
+    "Billing year starts in": "Rok rozliczeniowy zaczyna się w",
+    "Billing year help": "Dodaje stany 06_currentBillingYear i 06_previousBillingYear dla roku rozliczeniowego, który nie zaczyna się w styczniu. Wymaga „Miesięcy” w statystykach rocznych."
 }

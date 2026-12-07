@@ -75,5 +75,19 @@
     "Delete data?": "Delete data?",
     "Period option off hint": "Switching this off deletes these states of all sources for the running year when you save. Values of earlier years stay.",
     "Switch off": "Switch off",
-    "piece": "件"
+    "piece": "件",
+    "Calendar year": "日历年",
+    "February": "二月",
+    "March": "三月",
+    "April": "四月",
+    "May": "五月",
+    "June": "六月",
+    "July": "七月",
+    "August": "八月",
+    "September": "九月",
+    "October": "十月",
+    "November": "十一月",
+    "December": "十二月",
+    "Billing year starts in": "结算年度开始于",
+    "Billing year help": "为不从一月开始的结算年度添加状态 06_currentBillingYear 和 06_previousBillingYear。需要在年度统计中启用“月”。"
 }

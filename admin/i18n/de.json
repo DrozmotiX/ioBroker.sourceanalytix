@@ -75,5 +75,19 @@
     "Delete data?": "Daten löschen?",
     "Period option off hint": "Schaltest du das aus, löscht SourceAnalytix beim Speichern diese States aller Quellen für das laufende Jahr. Werte früherer Jahre bleiben erhalten.",
     "Switch off": "Ausschalten",
-    "piece": "Stück"
+    "piece": "Stück",
+    "Calendar year": "Kalenderjahr",
+    "February": "Februar",
+    "March": "März",
+    "April": "April",
+    "May": "Mai",
+    "June": "Juni",
+    "July": "Juli",
+    "August": "August",
+    "September": "September",
+    "October": "Oktober",
+    "November": "November",
+    "December": "Dezember",
+    "Billing year starts in": "Abrechnungsjahr beginnt im",
+    "Billing year help": "Legt die States 06_currentBillingYear und 06_previousBillingYear für ein Abrechnungsjahr an, das nicht im Januar beginnt. Braucht „Monate“ in der Jahresstatistik."
 }

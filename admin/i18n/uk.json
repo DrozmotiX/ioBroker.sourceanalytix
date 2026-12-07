@@ -75,5 +75,19 @@
     "Delete data?": "Delete data?",
     "Period option off hint": "Switching this off deletes these states of all sources for the running year when you save. Values of earlier years stay.",
     "Switch off": "Switch off",
-    "piece": "штука"
+    "piece": "штука",
+    "Calendar year": "Календарний рік",
+    "February": "лютий",
+    "March": "березень",
+    "April": "квітень",
+    "May": "травень",
+    "June": "червень",
+    "July": "липень",
+    "August": "серпень",
+    "September": "вересень",
+    "October": "жовтень",
+    "November": "листопад",
+    "December": "грудень",
+    "Billing year starts in": "Розрахунковий рік починається в",
+    "Billing year help": "Додає стани 06_currentBillingYear і 06_previousBillingYear для розрахункового року, який починається не в січні. Потрібні «Місяці» в річній статистиці."
 }
