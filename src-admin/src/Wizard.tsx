@@ -42,6 +42,7 @@ import {
     startValueErrors,
     t,
     unitsCompatible,
+    isVolumeUnit,
     type Api,
     type Overview,
     type StartField,
@@ -105,6 +106,7 @@ export default function Wizard(props: WizardProps): React.JSX.Element {
     const [kind, setKind] = useState<'meter' | 'power'>('meter');
     const [resetJumps, setResetJumps] = useState<'yes' | 'no'>('no');
     const [pulses, setPulses] = useState('');
+    const [energy, setEnergy] = useState('');
     const [unit, setUnit] = useState('');
     const [price, setPrice] = useState('');
     const [basicRate, setBasicRate] = useState(true);
@@ -162,11 +164,20 @@ export default function Wizard(props: WizardProps): React.JSX.Element {
     const pulsesPerUnit = parseNum(pulses);
     const validPulses = pulsesPerUnit !== null && !Number.isNaN(pulsesPerUnit) && pulsesPerUnit > 0 ? pulsesPerUnit : 0;
     const countSource = isCountUnit(unitInfo, unit);
+    // Gas and heating oil: kWh per m³ or litre for a price in kWh (#6, #935)
+    const energyPerUnit = parseNum(energy);
+    const validEnergy = energyPerUnit !== null && !Number.isNaN(energyPerUnit) && energyPerUnit > 0 ? energyPerUnit : 0;
+    const volumeSource = isVolumeUnit(unitInfo, unit);
+    const energyPrice = unitInfo[calcUnit]?.category === 'Watt_hour';
     const currentInCalcUnit =
         currentValue !== null && !Number.isNaN(currentValue)
             ? countSource && validPulses && !isCountUnit(unitInfo, calcUnit)
                 ? currentValue / validPulses
-                : convertUnit(unitInfo, currentValue, unit, calcUnit)
+                : volumeSource && energyPrice
+                  ? validEnergy
+                      ? convertUnit(unitInfo, currentValue * validEnergy, 'kWh', calcUnit)
+                      : null
+                  : convertUnit(unitInfo, currentValue, unit, calcUnit)
             : null;
     const startErrors = useMemo(
         () => (startMode === 'since' && kind === 'meter' ? startValueErrors(starts, currentInCalcUnit, calcUnit) : {}),
@@ -217,6 +228,9 @@ export default function Wizard(props: WizardProps): React.JSX.Element {
         }
         if (countSource && validPulses) {
             result.pulsesPerUnit = validPulses;
+        }
+        if (volumeSource && energyPrice && validEnergy) {
+            result.energyPerUnit = validEnergy;
         }
         for (const key of ['decimalsQuantity', 'decimalsCosts'] as const) {
             const value = parseNum(expertValues[key]);
@@ -599,7 +613,7 @@ export default function Wizard(props: WizardProps): React.JSX.Element {
                 );
             case 'price': {
                 const matching = (entryUnit: string): boolean =>
-                    unitsCompatible(unitInfo, unit, entryUnit, validPulses);
+                    unitsCompatible(unitInfo, unit, entryUnit, validPulses, validEnergy);
                 const sorted = [...overview.priceDefinitions].sort(
                     (a, b) => Number(matching(b.unitType)) - Number(matching(a.unitType)),
                 );
@@ -616,6 +630,20 @@ export default function Wizard(props: WizardProps): React.JSX.Element {
                                     pulses !== '' && !validPulses ? t('sa_errNumber') : t('sa_wizardPulsesHelp')
                                 }
                                 onChange={e => setPulses(e.target.value)}
+                                slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                            />
+                        ) : null}
+                        {volumeSource ? (
+                            <TextField
+                                size="small"
+                                sx={{ mb: 2, minWidth: 260 }}
+                                label={t('sa_energyPerUnit', unit)}
+                                value={energy}
+                                error={energy !== '' && !validEnergy}
+                                helperText={
+                                    energy !== '' && !validEnergy ? t('sa_errNumber') : t('sa_wizardEnergyHelp')
+                                }
+                                onChange={e => setEnergy(e.target.value)}
                                 slotProps={{ htmlInput: { inputMode: 'decimal' } }}
                             />
                         ) : null}

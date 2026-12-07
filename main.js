@@ -1705,6 +1705,7 @@ class Sourceanalytix extends utils.Adapter {
 		let total = null;
 		let totalUnit = null;
 		let pulsesPerUnit;
+		let energyPerUnit;
 		const activeState = this.activeStates[sourceId];
 		if (activeState && activeState.stateDetails && activeState.calcValues && !activeState.firstActivation) {
 			total = Number(activeState.calcValues.cumulativeValue);
@@ -1716,10 +1717,11 @@ class Sourceanalytix extends utils.Adapter {
 				|| calculation.resolveUnit(object && object.common ? object.common.unit : undefined, unitConfig);
 			if (!sourceUnit) return context;
 			pulsesPerUnit = custom ? custom.pulsesPerUnit : undefined;
+			energyPerUnit = custom ? custom.energyPerUnit : undefined;
 			if (calculation.isIntegratedUnit(sourceUnit, unitConfig) || (custom && custom.incrementValues === true)) {
 				// Power, pulse rates and increments start their own total at 0 (#74, #479)
 				for (const [priceDefinition, priceConfig] of Object.entries(pricesConfig)) {
-					if (calculation.areUnitsCompatible(unitConfig[sourceUnit], unitConfig[priceConfig.unitType], pulsesPerUnit)) context.readings[priceDefinition] = 0;
+					if (calculation.areUnitsCompatible(unitConfig[sourceUnit], unitConfig[priceConfig.unitType], pulsesPerUnit, energyPerUnit)) context.readings[priceDefinition] = 0;
 				}
 				return context;
 			}
@@ -1729,7 +1731,7 @@ class Sourceanalytix extends utils.Adapter {
 		}
 		if (!Number.isFinite(total) || !totalUnit) return context;
 		for (const [priceDefinition, priceConfig] of Object.entries(pricesConfig)) {
-			const converted = calculation.convertUnitValue(Number(total), unitConfig[totalUnit], unitConfig[priceConfig.unitType], pulsesPerUnit);
+			const converted = calculation.convertUnitValue(Number(total), unitConfig[totalUnit], unitConfig[priceConfig.unitType], pulsesPerUnit, energyPerUnit);
 			if (converted !== null && Number.isFinite(converted)) context.readings[priceDefinition] = Number(converted.toFixed(6));
 		}
 		return context;
@@ -2152,6 +2154,8 @@ class Sourceanalytix extends utils.Adapter {
 
 				// Pulse counters: pulses per unit of the price definition, and sources whose updates are increments (#74, #479)
 				const pulsesPerUnit = calculation.normalizePulsesPerUnit(customData.pulsesPerUnit);
+				// Gas and heating oil: kWh per m³ or litre for a price definition in kWh (#6, #935)
+				const energyPerUnit = calculation.normalizePulsesPerUnit(customData.energyPerUnit);
 				const integratedSource = calculation.isIntegratedUnit(useUnit, this.unitPriceDef.unitConfig);
 				const incrementValues = !integratedSource && customData.incrementValues === true;
 				const ownTotal = integratedSource || incrementValues;
@@ -2168,10 +2172,12 @@ class Sourceanalytix extends utils.Adapter {
 				} else if (useUnit) {
 					// Reject unit combinations that cannot be converted (#1278)
 					const targetUnit = this.unitPriceDef.pricesConfig[customData.selectedPrice].unitType;
-					if (!calculation.areUnitsCompatible(this.unitPriceDef.unitConfig[useUnit], this.unitPriceDef.unitConfig[targetUnit], pulsesPerUnit)) {
+					if (!calculation.areUnitsCompatible(this.unitPriceDef.unitConfig[useUnit], this.unitPriceDef.unitConfig[targetUnit], pulsesPerUnit, energyPerUnit)) {
 						this.log.error(`Unit ${useUnit} of ${stateID} cannot be converted to unit ${targetUnit} of price definition ${customData.selectedPrice}`);
 						if (['piece', 'piece/min'].includes(useUnit)) {
 							this.log.error(`Please enter "Pulses per unit" (for example 1000 for 1000 imp/kWh) or choose a price definition with unit piece`);
+						} else if (['Liter', 'Cubic_meter'].includes(this.unitPriceDef.unitConfig[useUnit].category) && this.unitPriceDef.unitConfig[targetUnit].category === 'Watt_hour') {
+							this.log.error(`Please enter "kWh per unit" (gas: calorific value × correction factor from your gas bill, heating oil: about 10 kWh per litre) or choose a price definition in ${useUnit}`);
 						} else {
 							this.log.error(`Please choose a price definition with a matching unit (power sources need an energy unit such as kWh)`);
 						}
@@ -2245,6 +2251,7 @@ class Sourceanalytix extends utils.Adapter {
 						meter_values: customData.meter_values,
 						name: commonData.name || 'No name known, please provide alias',
 						pulsesPerUnit,
+						energyPerUnit,
 						stateType: customData.selectedPrice,
 						stateUnit: useUnit,
 						useUnit: selectedPriceConfig.unitType,
@@ -3583,6 +3590,7 @@ class Sourceanalytix extends utils.Adapter {
 					this.unitPriceDef.unitConfig[stateDetails.stateUnit],
 					this.unitPriceDef.unitConfig[stateDetails.useUnit],
 					stateDetails.pulsesPerUnit,
+					stateDetails.energyPerUnit,
 				);
 			}
 
@@ -4181,6 +4189,8 @@ class Sourceanalytix extends utils.Adapter {
 			value,
 			this.unitPriceDef.unitConfig[activeState.stateDetails.stateUnit],
 			this.unitPriceDef.unitConfig[activeState.stateDetails.useUnit],
+			activeState.stateDetails.pulsesPerUnit,
+			activeState.stateDetails.energyPerUnit,
 		);
 		return Number.isFinite(converted) ? converted : null;
 	}

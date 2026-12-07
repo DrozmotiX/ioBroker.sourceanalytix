@@ -96,6 +96,17 @@ export function isCountUnit(info: UnitInfo, unit: string): boolean {
 }
 
 /**
+ * Whether a unit is a volume (m³, l) that kWh per unit can turn into energy (#6)
+ *
+ * @param info
+ * @param unit
+ */
+export function isVolumeUnit(info: UnitInfo, unit: string): boolean {
+    const category = info[unit]?.category;
+    return category === 'Liter' || category === 'Cubic_meter';
+}
+
+/**
  * Whether a source unit can be calculated with a price unit, same rules as areUnitsCompatible
  * in lib/calculation.js (#1313)
  *
@@ -103,12 +114,22 @@ export function isCountUnit(info: UnitInfo, unit: string): boolean {
  * @param sourceUnit
  * @param priceUnit
  * @param pulsesPerUnit
+ * @param energyPerUnit
  */
-export function unitsCompatible(info: UnitInfo, sourceUnit: string, priceUnit: string, pulsesPerUnit = 0): boolean {
+export function unitsCompatible(
+    info: UnitInfo,
+    sourceUnit: string,
+    priceUnit: string,
+    pulsesPerUnit = 0,
+    energyPerUnit = 0,
+): boolean {
     const source = info[sourceUnit];
     const target = info[priceUnit];
     if (!source || !target) {
         return false;
+    }
+    if (isVolumeUnit(info, sourceUnit) && target.category === 'Watt_hour') {
+        return energyPerUnit > 0;
     }
     if (source.category === 'Watt') {
         return target.category === 'Watt_hour';
