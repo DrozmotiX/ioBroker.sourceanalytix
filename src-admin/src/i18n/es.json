@@ -346,5 +346,6 @@
     "sa_p_07_advancePaid": "Pagos a cuenta abonados",
     "sa_p_08_advanceBalance": "Pagos a cuenta menos costes",
     "sa_sumGroup": "Grupo de suma",
-    "sa_sumGroupHelp": "Las fuentes con el mismo nombre de grupo se suman en groups.<nombre>. Vacío = sin grupo."
+    "sa_sumGroupHelp": "Las fuentes con el mismo nombre de grupo se suman en groups.<nombre>. Vacío = sin grupo.",
+    "sa_p_09_forecastYear": "Previsión para el año"
 }

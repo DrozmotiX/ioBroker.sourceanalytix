@@ -346,5 +346,6 @@
     "sa_p_07_advancePaid": "已付预付款",
     "sa_p_08_advanceBalance": "预付款减去费用",
     "sa_sumGroup": "合计组",
-    "sa_sumGroupHelp": "组名相同的数据源会在 groups.<名称> 下相加。留空 = 无组。"
+    "sa_sumGroupHelp": "组名相同的数据源会在 groups.<名称> 下相加。留空 = 无组。",
+    "sa_p_09_forecastYear": "全年预测"
 }

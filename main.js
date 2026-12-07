@@ -27,6 +27,7 @@ const disableSentry = false;
 const basicStates = ['01_currentDay', '02_currentWeek', '03_currentMonth', '04_currentQuarter', '05_currentYear'];
 const basicPreviousStates = ['01_previousDay', '02_previousWeek', '03_previousMonth', '04_previousQuarter', '05_previousYear'];
 const billingStates = ['06_currentBillingYear', '06_previousBillingYear'];
+const forecastState = '09_forecastYear';
 const advanceStates = {'07_advancePaid': 'Advance payments paid', '08_advanceBalance': 'Balance of advance payments'};
 const weekdays = JSON.parse('["07_Sunday","01_Monday","02_Tuesday","03_Wednesday","04_Thursday","05_Friday","06_Saturday"]');
 const months = JSON.parse('["01_January","02_February","03_March","04_April","05_May","06_June","07_July","08_August","09_September","10_October","11_November","12_December"]');
@@ -86,6 +87,7 @@ class Sourceanalytix extends utils.Adapter {
 		this.groupObjects = new Set(); // Group states that already have an object
 		this.groupNames = null; // Group IDs of the last run, null before the first one
 		this.knownProblems = null; // Problem IDs of the last check, for notifications (#1317)
+		this.forecastBase = {}; // Last year's month archives per source for the year forecast (#151)
 		this.migratingStates = new Set();
 		this.stateBuildQueues = new Map(); // Source state ID -> tail of its serialized configuration builds
 		this.customConfigBackfills = new Map();
@@ -1187,6 +1189,7 @@ class Sourceanalytix extends utils.Adapter {
 			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.financialCategory}.${state}`, value);
 		}
 		await this.writeBillingYear(stateID, 'costs', calculationRounded.priceYear);
+		await this.writeForecast(stateID, 'costs', calculationRounded.priceYear, calculationRounded.priceMonth, date);
 		await this.writeAdvancePayment(stateID, calculationRounded.priceYear, date);
 
 		if (this.config.store_weeks || this.config.store_months || this.config.store_quarters) {
@@ -1262,6 +1265,7 @@ class Sourceanalytix extends utils.Adapter {
 			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.headCategory}.${state}`, value);
 		}
 		await this.writeBillingYear(stateID, 'quantity', calculationRounded.consumedYear);
+		await this.writeForecast(stateID, 'quantity', calculationRounded.consumedYear, calculationRounded.consumedMonth, date);
 
 		if (this.config.store_weeks || this.config.store_months || this.config.store_quarters) {
 			await this.setStateChangedAsync(`${this.namespace}.${stateDetails.deviceName}.${this.actualDate.year}.${stateDetails.headCategory}Cumulative`, {
@@ -2506,6 +2510,24 @@ class Sourceanalytix extends utils.Adapter {
 				await this.doLocalStateCreate(stateID, state, state, false, !this.isBillingYearActive(), true);
 			}
 
+			// Expected value of the whole year (#151)
+			const forecastUnit = this.unitPriceDef.unitConfig[stateDetails.useUnit];
+			for (const [category, enabled, unit] of [
+				[stateDetails.headCategory, stateDetails.consumption, stateDetails.useUnit],
+				[stateDetails.financialCategory, stateDetails.costs, this.currency],
+			]) {
+				const id = `${stateDetails.deviceName}.currentYear.${category}.${forecastState}`;
+				if (enabled) {
+					await this.localSetObject(id, {
+						name: stateNames.getPeriodStateName(category, forecastState) || forecastState,
+						role: stateNames.getStateRole(category, unit === this.currency ? undefined : forecastUnit && forecastUnit.category),
+						unit,
+					});
+				} else {
+					await this.localDeleteState(id);
+				}
+			}
+
 			// Monthly advance payment compared with the costs of the year (#3)
 			for (const [state, name] of Object.entries(advanceStates)) {
 				const id = `${stateDetails.deviceName}.currentYear.costs.${state}`;
@@ -2526,6 +2548,7 @@ class Sourceanalytix extends utils.Adapter {
 			// Recover a calendar reset missed while the adapter was stopped.
 			await this.processPeriodRollover(stateID, new Date());
 			await this.refreshBillingYear(stateID, new Date());
+			await this.refreshForecast(stateID, new Date());
 
 			// Handle calculation
 			const value = await this.getForeignStateAsync(stateID);
@@ -3016,6 +3039,7 @@ class Sourceanalytix extends utils.Adapter {
 			},
 		});
 		if (changes.month) await this.refreshBillingYear(stateID, date);
+		if (changes.month) await this.refreshForecast(stateID, date);
 		await this.writeCurrentPeriodValuesAfterReset(stateID, Number(reading), date);
 		await this.persistPeriodMemory(stateID, currentPeriods);
 		await this.refreshStatisticsJson(stateID);
@@ -3068,6 +3092,62 @@ class Sourceanalytix extends utils.Adapter {
 			await this.setStateChangedAsync(`${details.deviceName}.currentYear.${category}.06_previousBillingYear`, {val: rounded, ack: true});
 		}
 		this.billingOffsets[stateID] = offsets;
+	}
+
+	/**
+	 * Read last year's month archives for the forecast of the whole year (#151).
+	 * Runs at the start of a source and at every change of month.
+	 * @param {string} stateID - Source state ID
+	 * @param {Date} date - Current date
+	 */
+	async refreshForecast(stateID, date) {
+		const activeState = this.activeStates[stateID];
+		if (!this.forecastBase) this.forecastBase = {};
+		delete this.forecastBase[stateID];
+		if (!activeState || !activeState.stateDetails) return;
+		const details = activeState.stateDetails;
+		const lastYear = date.getFullYear() - 1;
+		const month = date.getMonth() + 1;
+		const base = Object.fromEntries([]);
+		for (const [kind, category, enabled] of [
+			['quantity', details.headCategory, details.consumption],
+			['costs', details.financialCategory, details.costs],
+		]) {
+			if (!enabled) continue;
+			let rest = 0;
+			let current = 0;
+			let found = false;
+			for (let entry = month; entry <= 12; entry++) {
+				const state = await this.getStateAsync(`${details.deviceName}.${lastYear}.${category}.months.${months[entry - 1]}`);
+				const value = state ? this.parsePriceValue(state.val) : null;
+				if (value === null) continue;
+				found = true;
+				if (entry === month) current = value;
+				else rest += value;
+			}
+			base[kind] = found ? {rest, month: current} : null;
+		}
+		this.forecastBase[stateID] = base;
+	}
+
+	/**
+	 * Write the expected value of the whole calendar year (#151).
+	 * @param {string} stateID - Source state ID
+	 * @param {'quantity' | 'costs'} kind - Consumption or costs
+	 * @param {number} yearValue - Value of the running calendar year
+	 * @param {number} monthValue - Value of the running month
+	 * @param {Date} date - Current date
+	 */
+	async writeForecast(stateID, kind, yearValue, monthValue, date) {
+		const activeState = this.activeStates[stateID];
+		if (!activeState || !activeState.stateDetails) return;
+		const base = this.forecastBase && this.forecastBase[stateID];
+		const forecast = calculation.forecastYear({yearValue, monthValue, lastYear: base ? base[kind] || null : null, date: date || new Date()});
+		if (forecast === null) return;
+		const details = activeState.stateDetails;
+		const category = kind === 'costs' ? details.financialCategory : details.headCategory;
+		const rounded = kind === 'costs' ? await this.roundCosts(forecast, stateID) : await this.roundDigits(forecast, stateID);
+		await this.setStateChangedAsync(`${details.deviceName}.currentYear.${category}.${forecastState}`, {val: rounded, ack: true});
 	}
 
 	/**
@@ -3216,6 +3296,7 @@ class Sourceanalytix extends utils.Adapter {
 		}
 		await this.refreshStatisticsJson(stateID);
 		await this.refreshBillingYear(stateID, new Date());
+		await this.refreshForecast(stateID, new Date());
 	}
 
 	/**
@@ -4747,6 +4828,7 @@ class Sourceanalytix extends utils.Adapter {
 			}
 			await this.refreshStatisticsJson(job.stateID);
 			await this.refreshBillingYear(job.stateID, new Date());
+			await this.refreshForecast(job.stateID, new Date());
 			this.log.info(`Costs of ${job.stateID} recalculated from ${new Date(from).toISOString()} for ${job.periods.length} periods`);
 		}
 		await writeProgress(false);
@@ -4992,7 +5074,7 @@ class Sourceanalytix extends utils.Adapter {
 			const state = states[id];
 			return state ? this.parsePriceValue(state.val) : null;
 		};
-		for (const period of [...basicStates, ...basicPreviousStates, ...billingStates, ...Object.keys(advanceStates)]) {
+		for (const period of [...basicStates, ...basicPreviousStates, ...billingStates, forecastState, ...Object.keys(advanceStates)]) {
 			values[period] = {
 				quantity: read(`${root}.currentYear.${details.headCategory}.${period}`),
 				money: details.costs ? read(`${root}.currentYear.${details.financialCategory}.${period}`) : null,

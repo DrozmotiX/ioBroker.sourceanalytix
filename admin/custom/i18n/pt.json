@@ -346,5 +346,6 @@
     "sa_p_07_advancePaid": "Pagamentos por conta efetuados",
     "sa_p_08_advanceBalance": "Pagamentos por conta menos custos",
     "sa_sumGroup": "Grupo de soma",
-    "sa_sumGroupHelp": "As fontes com o mesmo nome de grupo são somadas em groups.<nome>. Vazio = sem grupo."
+    "sa_sumGroupHelp": "As fontes com o mesmo nome de grupo são somadas em groups.<nome>. Vazio = sem grupo.",
+    "sa_p_09_forecastYear": "Previsão para o ano"
 }

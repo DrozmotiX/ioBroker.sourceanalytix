@@ -346,5 +346,6 @@
     "sa_p_07_advancePaid": "Abschläge gezahlt",
     "sa_p_08_advanceBalance": "Abschläge minus Kosten",
     "sa_sumGroup": "Summengruppe",
-    "sa_sumGroupHelp": "Quellen mit gleichem Gruppennamen werden unter groups.<Name> addiert. Leer = keine Gruppe."
+    "sa_sumGroupHelp": "Quellen mit gleichem Gruppennamen werden unter groups.<Name> addiert. Leer = keine Gruppe.",
+    "sa_p_09_forecastYear": "Prognose für das Jahr"
 }

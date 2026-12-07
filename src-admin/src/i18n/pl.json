@@ -346,5 +346,6 @@
     "sa_p_07_advancePaid": "Zapłacone zaliczki",
     "sa_p_08_advanceBalance": "Zaliczki minus koszty",
     "sa_sumGroup": "Grupa sumy",
-    "sa_sumGroupHelp": "Źródła o tej samej nazwie grupy są sumowane w groups.<nazwa>. Puste = brak grupy."
+    "sa_sumGroupHelp": "Źródła o tej samej nazwie grupy są sumowane w groups.<nazwa>. Puste = brak grupy.",
+    "sa_p_09_forecastYear": "Prognoza na rok"
 }

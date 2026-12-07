@@ -346,5 +346,6 @@
     "sa_p_07_advancePaid": "Acomptes payés",
     "sa_p_08_advanceBalance": "Acomptes moins coûts",
     "sa_sumGroup": "Groupe de somme",
-    "sa_sumGroupHelp": "Les sources portant le même nom de groupe sont additionnées sous groups.<nom>. Vide = aucun groupe."
+    "sa_sumGroupHelp": "Les sources portant le même nom de groupe sont additionnées sous groups.<nom>. Vide = aucun groupe.",
+    "sa_p_09_forecastYear": "Prévision pour l'année"
 }

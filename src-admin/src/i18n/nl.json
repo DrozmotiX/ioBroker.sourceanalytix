@@ -346,5 +346,6 @@
     "sa_p_07_advancePaid": "Betaalde voorschotten",
     "sa_p_08_advanceBalance": "Voorschotten min kosten",
     "sa_sumGroup": "Somgroep",
-    "sa_sumGroupHelp": "Bronnen met dezelfde groepsnaam worden opgeteld onder groups.<naam>. Leeg = geen groep."
+    "sa_sumGroupHelp": "Bronnen met dezelfde groepsnaam worden opgeteld onder groups.<naam>. Leeg = geen groep.",
+    "sa_p_09_forecastYear": "Prognose voor het jaar"
 }

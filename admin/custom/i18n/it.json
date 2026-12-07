@@ -346,5 +346,6 @@
     "sa_p_07_advancePaid": "Acconti pagati",
     "sa_p_08_advanceBalance": "Acconti meno costi",
     "sa_sumGroup": "Gruppo di somma",
-    "sa_sumGroupHelp": "Le sorgenti con lo stesso nome di gruppo vengono sommate in groups.<nome>. Vuoto = nessun gruppo."
+    "sa_sumGroupHelp": "Le sorgenti con lo stesso nome di gruppo vengono sommate in groups.<nome>. Vuoto = nessun gruppo.",
+    "sa_p_09_forecastYear": "Previsione per l'anno"
 }

@@ -77,12 +77,19 @@ const periods: [string, boolean][] = [
     ['05_previousYear', true],
     ['06_currentBillingYear', false],
     ['06_previousBillingYear', true],
+    ['09_forecastYear', false],
     ['07_advancePaid', false],
     ['08_advanceBalance', false],
 ];
 
 // Billing year and advance payment rows only exist when they are configured
-const optionalPeriods = ['06_currentBillingYear', '06_previousBillingYear', '07_advancePaid', '08_advanceBalance'];
+const optionalPeriods = [
+    '06_currentBillingYear',
+    '06_previousBillingYear',
+    '09_forecastYear',
+    '07_advancePaid',
+    '08_advanceBalance',
+];
 
 // Settings that are entered as text and stored as numbers
 const numericSettings = [
