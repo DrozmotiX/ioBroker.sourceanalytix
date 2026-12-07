@@ -25,6 +25,7 @@ const disableSentry = false;
 const basicStates = ['01_currentDay', '02_currentWeek', '03_currentMonth', '04_currentQuarter', '05_currentYear'];
 const basicPreviousStates = ['01_previousDay', '02_previousWeek', '03_previousMonth', '04_previousQuarter', '05_previousYear'];
 const billingStates = ['06_currentBillingYear', '06_previousBillingYear'];
+const advanceStates = {'07_advancePaid': 'Advance payments paid', '08_advanceBalance': 'Balance of advance payments'};
 const weekdays = JSON.parse('["07_Sunday","01_Monday","02_Tuesday","03_Wednesday","04_Thursday","05_Friday","06_Saturday"]');
 const months = JSON.parse('["01_January","02_February","03_March","04_April","05_May","06_June","07_July","08_August","09_September","10_October","11_November","12_December"]');
 const recoverPeriodsState = 'info.recoverPeriods';
@@ -1177,6 +1178,7 @@ class Sourceanalytix extends utils.Adapter {
 			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.financialCategory}.${state}`, value);
 		}
 		await this.writeBillingYear(stateID, 'costs', calculationRounded.priceYear);
+		await this.writeAdvancePayment(stateID, calculationRounded.priceYear, date);
 
 		if (this.config.store_weeks || this.config.store_months || this.config.store_quarters) {
 			await this.setStateChangedAsync(`${this.namespace}.${stateDetails.deviceName}.${this.actualDate.year}.${stateDetails.financialCategory}Cumulative`, {
@@ -2256,6 +2258,7 @@ class Sourceanalytix extends utils.Adapter {
 						name: commonData.name || 'No name known, please provide alias',
 						pulsesPerUnit,
 						energyPerUnit,
+						advancePayment: calculation.normalizePulsesPerUnit(customData.advancePayment),
 						stateType: customData.selectedPrice,
 						stateUnit: useUnit,
 						useUnit: selectedPriceConfig.unitType,
@@ -2408,6 +2411,16 @@ class Sourceanalytix extends utils.Adapter {
 			// Billing year that starts in another month than January (#2, #496, #595)
 			for (const state of billingStates) {
 				await this.doLocalStateCreate(stateID, state, state, false, !this.isBillingYearActive(), true);
+			}
+
+			// Monthly advance payment compared with the costs of the year (#3)
+			for (const [state, name] of Object.entries(advanceStates)) {
+				const id = `${stateDetails.deviceName}.currentYear.costs.${state}`;
+				if (this.usesAdvancePayment(stateDetails)) {
+					await this.localSetObject(id, {name, type: 'number', role: 'value', read: true, write: false, unit: this.currency, def: 0});
+				} else {
+					await this.localDeleteState(id);
+				}
 			}
 
 			// Create state for cumulative reading
@@ -2978,6 +2991,36 @@ class Sourceanalytix extends utils.Adapter {
 		const value = Number(yearValue) + offsets[kind];
 		const rounded = kind === 'costs' ? await this.roundCosts(value, stateID) : await this.roundDigits(value, stateID);
 		await this.setStateChangedAsync(`${details.deviceName}.currentYear.${category}.06_currentBillingYear`, {val: rounded, ack: true});
+	}
+
+	/**
+	 * Whether a source compares a monthly advance payment with its costs (#3)
+	 * @param {object} stateDetails - Source details
+	 * @returns {boolean} True when the advance payment states are written
+	 */
+	usesAdvancePayment(stateDetails) {
+		return !!stateDetails && !!stateDetails.costs && stateDetails.financialCategory === 'costs' && stateDetails.advancePayment > 0;
+	}
+
+	/**
+	 * Write the advance payments paid in the running (billing) year and the balance against
+	 * its costs: positive means a refund, negative an additional payment (#3).
+	 * @param {string} stateID - Source state ID
+	 * @param {number} yearCosts - Costs of the running calendar year
+	 * @param {Date} date - Current date
+	 */
+	async writeAdvancePayment(stateID, yearCosts, date) {
+		const details = this.activeStates[stateID] && this.activeStates[stateID].stateDetails;
+		if (!this.usesAdvancePayment(details)) return;
+		const billing = this.isBillingYearActive();
+		const offsets = this.billingOffsets && this.billingOffsets[stateID];
+		const costs = Number(yearCosts) + (billing && offsets && offsets.costs !== undefined ? offsets.costs : 0);
+		const startMonth = billing ? Number(this.config.billingStartMonth) : 1;
+		const result = calculation.calculateAdvancePayment(details.advancePayment, date || new Date(), startMonth, costs);
+		if (!result) return;
+		const root = `${details.deviceName}.currentYear.costs`;
+		await this.setStateChangedAsync(`${root}.07_advancePaid`, {val: await this.roundCosts(result.paid, stateID), ack: true});
+		await this.setStateChangedAsync(`${root}.08_advanceBalance`, {val: await this.roundCosts(result.balance, stateID), ack: true});
 	}
 
 	/**
@@ -4794,7 +4837,7 @@ class Sourceanalytix extends utils.Adapter {
 			const state = states[id];
 			return state ? this.parsePriceValue(state.val) : null;
 		};
-		for (const period of [...basicStates, ...basicPreviousStates]) {
+		for (const period of [...basicStates, ...basicPreviousStates, ...billingStates, ...Object.keys(advanceStates)]) {
 			values[period] = {
 				quantity: read(`${root}.currentYear.${details.headCategory}.${period}`),
 				money: details.costs ? read(`${root}.currentYear.${details.financialCategory}.${period}`) : null,

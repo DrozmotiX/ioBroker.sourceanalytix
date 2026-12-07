@@ -75,7 +75,14 @@ const periods: [string, boolean][] = [
     ['04_previousQuarter', true],
     ['05_currentYear', false],
     ['05_previousYear', true],
+    ['06_currentBillingYear', false],
+    ['06_previousBillingYear', true],
+    ['07_advancePaid', false],
+    ['08_advanceBalance', false],
 ];
+
+// Billing year and advance payment rows only exist when they are configured
+const optionalPeriods = ['06_currentBillingYear', '06_previousBillingYear', '07_advancePaid', '08_advanceBalance'];
 
 // Settings that are entered as text and stored as numbers
 const numericSettings = [
@@ -85,6 +92,7 @@ const numericSettings = [
     'maxPowerGap',
     'pulsesPerUnit',
     'energyPerUnit',
+    'advancePayment',
     ...startFields,
 ];
 
@@ -239,7 +247,11 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
             return t('sa_errDecimals');
         }
         if (
-            (key === 'threshold' || key === 'maxPowerGap' || key === 'pulsesPerUnit' || key === 'energyPerUnit') &&
+            (key === 'threshold' ||
+                key === 'maxPowerGap' ||
+                key === 'pulsesPerUnit' ||
+                key === 'energyPerUnit' ||
+                key === 'advancePayment') &&
             parsed < 0
         ) {
             return t('sa_errNegative');
@@ -253,6 +265,7 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
         'maxPowerGap',
         'pulsesPerUnit',
         'energyPerUnit',
+        'advancePayment',
         'outputId',
     ];
     const invalidFields = checkedFields.filter(key => !!fieldError(key));
@@ -446,30 +459,37 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
-                                    {periods.map(([period, previous]) => (
-                                        <TableRow key={period}>
-                                            <TableCell
-                                                sx={{
-                                                    pl: previous ? 4 : undefined,
-                                                    color: previous ? 'text.secondary' : undefined,
-                                                }}
-                                            >
-                                                {t(`sa_p_${period}`)}
-                                            </TableCell>
-                                            <TableCell
-                                                align="right"
-                                                sx={tabular}
-                                            >
-                                                {`${nf(source.values[period]?.quantity, 3)} ${unit}`}
-                                            </TableCell>
-                                            <TableCell
-                                                align="right"
-                                                sx={tabular}
-                                            >
-                                                {money(source.values[period]?.money, overview.currency)}
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
+                                    {periods
+                                        .filter(
+                                            ([period]) =>
+                                                !optionalPeriods.includes(period) ||
+                                                (source.values[period]?.quantity ?? source.values[period]?.money) !=
+                                                    null,
+                                        )
+                                        .map(([period, previous]) => (
+                                            <TableRow key={period}>
+                                                <TableCell
+                                                    sx={{
+                                                        pl: previous ? 4 : undefined,
+                                                        color: previous ? 'text.secondary' : undefined,
+                                                    }}
+                                                >
+                                                    {t(`sa_p_${period}`)}
+                                                </TableCell>
+                                                <TableCell
+                                                    align="right"
+                                                    sx={tabular}
+                                                >
+                                                    {`${nf(source.values[period]?.quantity, 3)} ${unit}`}
+                                                </TableCell>
+                                                <TableCell
+                                                    align="right"
+                                                    sx={tabular}
+                                                >
+                                                    {money(source.values[period]?.money, overview.currency)}
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
                                 </TableBody>
                             </Table>
                         </Box>
@@ -523,6 +543,18 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                                     </MenuItem>
                                 ))}
                             </TextField>
+                            {!earnings && settings.costs !== false ? (
+                                <TextField
+                                    label={t('sa_advancePayment', overview.currency || '€')}
+                                    value={settings.advancePayment ?? ''}
+                                    error={numberError('advancePayment')}
+                                    helperText={
+                                        numberError('advancePayment') ? t('sa_errNumber') : t('sa_advancePaymentHelp')
+                                    }
+                                    onChange={e => set('advancePayment', e.target.value)}
+                                    slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                                />
+                            ) : null}
                         </Box>
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, mt: 1 }}>
                             {settingFlags.map(flag => (

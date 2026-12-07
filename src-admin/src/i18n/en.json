@@ -338,5 +338,11 @@
     "sa_wizardWaiting": "%s is active. Waiting for the first value …",
     "sa_wizardWaitingLong": "No value yet. Sources that only report on change, such as PV at night, can take a while. You can close this page; the source keeps running and shows up as soon as a value arrives.",
     "sa_year": "Year",
-    "sa_yes": "Yes"
+    "sa_yes": "Yes",
+    "sa_advancePayment": "Monthly advance payment in %s",
+    "sa_advancePaymentHelp": "Leave empty without advance payments. Shows what has been paid so far and whether a refund or an additional payment is coming.",
+    "sa_p_06_currentBillingYear": "This billing year",
+    "sa_p_06_previousBillingYear": "Last billing year",
+    "sa_p_07_advancePaid": "Advance payments paid",
+    "sa_p_08_advanceBalance": "Advance payments minus costs"
 }
