@@ -188,6 +188,8 @@ describe('delete data (#1265)', () => {
 
 function createHarness() {
 	const adapter = Object.create(Sourceanalytix.prototype);
+	// Instance memory that the constructor creates (#1307)
+	Object.assign(adapter, {actualDate: {}, previousCalculationRounded: {}, calcBlock: null, calcBlockTimer: null, currency: '€'});
 	const states = new Map();
 	const objects = new Map();
 	/** @type {Record<string, string[]>} */
