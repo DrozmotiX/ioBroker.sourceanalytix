@@ -781,7 +781,8 @@ class Sourceanalytix extends utils.Adapter {
 		if (previousEntry && previousEntry.price === priceNumber) return false;
 
 		history.push({ts: priceTimestamp, price: priceNumber});
-		this.priceHistories[priceDefinition] = this.normalizePriceHistory(history);
+		// Older prices are not needed for any recalculation, so the history stays small (#1308)
+		this.priceHistories[priceDefinition] = dynamicPricing.prunePriceHistory(this.normalizePriceHistory(history), Date.now());
 		await this.persistPriceHistory(priceDefinition);
 		this.log.info(`Stored unit price ${priceNumber} for ${priceDefinition} at ${new Date(priceTimestamp).toISOString()}`);
 		return true;
