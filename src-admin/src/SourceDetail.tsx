@@ -32,11 +32,13 @@ import {
     SwapHoriz,
     Tune,
     Euro,
+    Download,
 } from '@mui/icons-material';
 
 import {
     ago,
     errorText,
+    localDate,
     isVolumeUnit,
     money,
     nf,
@@ -47,6 +49,7 @@ import {
     startFields,
     startValueErrors,
     t,
+    type ActionResult,
     type Api,
     type Overview,
     type Problem,
@@ -75,6 +78,20 @@ const periods: [string, boolean][] = [
     ['04_previousQuarter', true],
     ['05_currentYear', false],
     ['05_previousYear', true],
+    ['06_currentBillingYear', false],
+    ['06_previousBillingYear', true],
+    ['09_forecastYear', false],
+    ['07_advancePaid', false],
+    ['08_advanceBalance', false],
+];
+
+// Billing year and advance payment rows only exist when they are configured
+const optionalPeriods = [
+    '06_currentBillingYear',
+    '06_previousBillingYear',
+    '09_forecastYear',
+    '07_advancePaid',
+    '08_advanceBalance',
 ];
 
 // Settings that are entered as text and stored as numbers
@@ -85,6 +102,7 @@ const numericSettings = [
     'maxPowerGap',
     'pulsesPerUnit',
     'energyPerUnit',
+    'advancePayment',
     ...startFields,
 ];
 
@@ -239,7 +257,11 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
             return t('sa_errDecimals');
         }
         if (
-            (key === 'threshold' || key === 'maxPowerGap' || key === 'pulsesPerUnit' || key === 'energyPerUnit') &&
+            (key === 'threshold' ||
+                key === 'maxPowerGap' ||
+                key === 'pulsesPerUnit' ||
+                key === 'energyPerUnit' ||
+                key === 'advancePayment') &&
             parsed < 0
         ) {
             return t('sa_errNegative');
@@ -253,6 +275,7 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
         'maxPowerGap',
         'pulsesPerUnit',
         'energyPerUnit',
+        'advancePayment',
         'outputId',
     ];
     const invalidFields = checkedFields.filter(key => !!fieldError(key));
@@ -321,6 +344,23 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                   ? t('sa_deactivated', source.name)
                   : t('sa_activated', source.name),
         );
+    };
+
+    // All values of the source as CSV file, for example to keep old years outside ioBroker (#873)
+    const exportData = async (): Promise<void> => {
+        const result = await send<ActionResult & { csv?: string; outputId?: string }>(api, 'exportData', {
+            source: source.id,
+        });
+        if (!result.csv) {
+            props.onChanged(errorText(result));
+            return;
+        }
+        const url = URL.createObjectURL(new Blob([result.csv], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `sourceanalytix-${result.outputId || 'source'}-${localDate()}.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
     };
 
     const recoverPeriods = async (): Promise<void> => {
@@ -446,30 +486,37 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
-                                    {periods.map(([period, previous]) => (
-                                        <TableRow key={period}>
-                                            <TableCell
-                                                sx={{
-                                                    pl: previous ? 4 : undefined,
-                                                    color: previous ? 'text.secondary' : undefined,
-                                                }}
-                                            >
-                                                {t(`sa_p_${period}`)}
-                                            </TableCell>
-                                            <TableCell
-                                                align="right"
-                                                sx={tabular}
-                                            >
-                                                {`${nf(source.values[period]?.quantity, 3)} ${unit}`}
-                                            </TableCell>
-                                            <TableCell
-                                                align="right"
-                                                sx={tabular}
-                                            >
-                                                {money(source.values[period]?.money, overview.currency)}
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
+                                    {periods
+                                        .filter(
+                                            ([period]) =>
+                                                !optionalPeriods.includes(period) ||
+                                                (source.values[period]?.quantity ?? source.values[period]?.money) !=
+                                                    null,
+                                        )
+                                        .map(([period, previous]) => (
+                                            <TableRow key={period}>
+                                                <TableCell
+                                                    sx={{
+                                                        pl: previous ? 4 : undefined,
+                                                        color: previous ? 'text.secondary' : undefined,
+                                                    }}
+                                                >
+                                                    {t(`sa_p_${period}`)}
+                                                </TableCell>
+                                                <TableCell
+                                                    align="right"
+                                                    sx={tabular}
+                                                >
+                                                    {`${nf(source.values[period]?.quantity, 3)} ${unit}`}
+                                                </TableCell>
+                                                <TableCell
+                                                    align="right"
+                                                    sx={tabular}
+                                                >
+                                                    {money(source.values[period]?.money, overview.currency)}
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
                                 </TableBody>
                             </Table>
                         </Box>
@@ -523,6 +570,24 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                                     </MenuItem>
                                 ))}
                             </TextField>
+                            <TextField
+                                label={t('sa_sumGroup')}
+                                value={settings.sumGroup || ''}
+                                helperText={t('sa_sumGroupHelp')}
+                                onChange={e => set('sumGroup', e.target.value)}
+                            />
+                            {!earnings && settings.costs !== false ? (
+                                <TextField
+                                    label={t('sa_advancePayment', overview.currency || '€')}
+                                    value={settings.advancePayment ?? ''}
+                                    error={numberError('advancePayment')}
+                                    helperText={
+                                        numberError('advancePayment') ? t('sa_errNumber') : t('sa_advancePaymentHelp')
+                                    }
+                                    onChange={e => set('advancePayment', e.target.value)}
+                                    slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                                />
+                            ) : null}
                         </Box>
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, mt: 1 }}>
                             {settingFlags.map(flag => (
@@ -787,6 +852,15 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                     />
                     <Divider />
                     <ActionRow
+                        icon={<Download />}
+                        title={t('sa_actionExport')}
+                        text={t('sa_actionExportText')}
+                        button={t('sa_actionExportButton')}
+                        disabled={!alive}
+                        onClick={() => void exportData()}
+                    />
+                    <Divider />
+                    <ActionRow
                         icon={source.enabled ? <Pause /> : <PlayArrow />}
                         title={source.enabled ? t('sa_actionDeactivate') : t('sa_actionActivate')}
                         text={source.enabled ? t('sa_actionDeactivateText') : t('sa_actionActivateText')}
@@ -807,11 +881,11 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                     <Divider />
                     <ActionRow
                         icon={<History />}
-                        planned
                         title={t('sa_actionSwitch')}
                         text={t('sa_actionSwitchText')}
                         button={t('sa_actionSwitchButton')}
-                        disabled
+                        disabled={!alive || !source.active}
+                        onClick={() => setDialog('switch')}
                     />
                 </Card>
             </Box>
@@ -852,7 +926,7 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                         setDialog(null);
                         if (text) {
                             props.onChanged(text);
-                            if (dialog === 'delete') {
+                            if (dialog === 'delete' || dialog === 'switch') {
                                 props.onBack();
                             }
                         }

@@ -80,11 +80,12 @@ describe('unit conversion', () => {
 		assert.equal(areUnitsCompatible(undefined, units.kWh), false);
 	});
 
-	it('supports exactly the 35 documented units', () => {
+	it('supports exactly the 48 documented units', () => {
 		assert.deepEqual(Object.keys(units).sort(), [
 			'GW', 'GWh', 'MW', 'MWh', 'W', 'Wh', 'cl', 'cm', 'cm³', 'dl', 'dm', 'dm³', 'g', 'hl', 'kW', 'kWh',
 			'kg', 'km', 'km³', 'l', 'm', 'mW', 'mWh', 'ml', 'mm', 'mm³', 'm³', 'nm', 'piece', 'piece/min', 't', 'µm',
 			'h', 'min', 's',
+			'B', 'kB', 'MB', 'GB', 'TB', 'PB', 'KiB', 'MiB', 'GiB', 'TiB', 'bit', 'kbit', 'Mbit', 'Gbit',
 		].sort());
 	});
 

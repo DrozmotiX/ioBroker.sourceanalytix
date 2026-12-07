@@ -16,6 +16,8 @@ const sourceActions = require('./lib/source-actions');
 const sourceOverview = require('./lib/source-overview');
 const statisticsJson = require('./lib/statistics-json');
 const sourceChecks = require('./lib/source-checks');
+const groupSums = require('./lib/group-sums');
+const stateNames = require('./lib/state-names');
 const defaultUnitConfig = calculation.buildUnitConfig();
 
 // Sentry error reporting, disable when testing alpha source code locally!
@@ -25,6 +27,8 @@ const disableSentry = false;
 const basicStates = ['01_currentDay', '02_currentWeek', '03_currentMonth', '04_currentQuarter', '05_currentYear'];
 const basicPreviousStates = ['01_previousDay', '02_previousWeek', '03_previousMonth', '04_previousQuarter', '05_previousYear'];
 const billingStates = ['06_currentBillingYear', '06_previousBillingYear'];
+const forecastState = '09_forecastYear';
+const advanceStates = {'07_advancePaid': 'Advance payments paid', '08_advanceBalance': 'Balance of advance payments'};
 const weekdays = JSON.parse('["07_Sunday","01_Monday","02_Tuesday","03_Wednesday","04_Thursday","05_Friday","06_Saturday"]');
 const months = JSON.parse('["01_January","02_February","03_March","04_April","05_May","06_June","07_July","08_August","09_September","10_October","11_November","12_December"]');
 const recoverPeriodsState = 'info.recoverPeriods';
@@ -79,6 +83,11 @@ class Sourceanalytix extends utils.Adapter {
 		this.statisticsJsonSnapshots = {};
 		this.statisticsJsonTimers = {};
 		this.statisticsJsonLastValues = {};
+		this.groupSumTimer = null; // Debounces the sums of source groups (#60)
+		this.groupObjects = new Set(); // Group states that already have an object
+		this.groupNames = null; // Group IDs of the last run, null before the first one
+		this.knownProblems = null; // Problem IDs of the last check, for notifications (#1317)
+		this.forecastBase = {}; // Last year's month archives per source for the year forecast (#151)
 		this.migratingStates = new Set();
 		this.stateBuildQueues = new Map(); // Source state ID -> tail of its serialized configuration builds
 		this.customConfigBackfills = new Map();
@@ -179,9 +188,12 @@ class Sourceanalytix extends utils.Adapter {
 			}
 
 			this.logSharedBasicRates();
+			// Also removes groups that no source uses any more (#60)
+			this.scheduleGroupSums();
 
 			// Provide the manual rollover button before the scheduler is started
 			await this.ensureRecoverPeriodsState();
+			await this.checkSourceProblems();
 
 			// Start Daily reset function by cron job
 			await this.resetStartValues();
@@ -1177,6 +1189,8 @@ class Sourceanalytix extends utils.Adapter {
 			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.financialCategory}.${state}`, value);
 		}
 		await this.writeBillingYear(stateID, 'costs', calculationRounded.priceYear);
+		await this.writeForecast(stateID, 'costs', calculationRounded.priceYear, calculationRounded.priceMonth, date);
+		await this.writeAdvancePayment(stateID, calculationRounded.priceYear, date);
 
 		if (this.config.store_weeks || this.config.store_months || this.config.store_quarters) {
 			await this.setStateChangedAsync(`${this.namespace}.${stateDetails.deviceName}.${this.actualDate.year}.${stateDetails.financialCategory}Cumulative`, {
@@ -1251,6 +1265,7 @@ class Sourceanalytix extends utils.Adapter {
 			this.recordStatisticsValue(stateID, `currentYear.${stateDetails.headCategory}.${state}`, value);
 		}
 		await this.writeBillingYear(stateID, 'quantity', calculationRounded.consumedYear);
+		await this.writeForecast(stateID, 'quantity', calculationRounded.consumedYear, calculationRounded.consumedMonth, date);
 
 		if (this.config.store_weeks || this.config.store_months || this.config.store_quarters) {
 			await this.setStateChangedAsync(`${this.namespace}.${stateDetails.deviceName}.${this.actualDate.year}.${stateDetails.headCategory}Cumulative`, {
@@ -1399,9 +1414,92 @@ class Sourceanalytix extends utils.Adapter {
 	}
 
 	/**
+	 * Recalculate the sums of the source groups a moment after the last change (#60).
+	 * Also runs without any group, so the states of a group that is no longer used are removed.
+	 */
+	scheduleGroupSums() {
+		if (this.groupSumTimer) return;
+		this.groupSumTimer = this.setTimeout(() => {
+			this.groupSumTimer = null;
+			void this.writeGroupSums();
+		}, 2000);
+	}
+
+	/**
+	 * Write the sums of all sources that share a group name under groups.<name> (#60).
+	 */
+	async writeGroupSums() {
+		try {
+			const groups = new Map();
+			for (const [sourceId, activeState] of Object.entries(this.activeStates)) {
+				const name = activeState && activeState.stateDetails ? activeState.stateDetails.sumGroup : '';
+				const snapshot = this.statisticsJsonSnapshots[sourceId];
+				if (!name || !snapshot) continue;
+				const id = groupSums.getGroupId(name);
+				if (!groups.has(id)) groups.set(id, {name, members: []});
+				groups.get(id).members.push({sourceId, snapshot});
+			}
+			for (const [id, group] of groups) {
+				const {categories, skipped} = groupSums.sumGroup(group.members);
+				if (skipped.length) this.log.warn(`[groups] "${group.name}" adds only sources with the same unit, skipped: ${skipped.join(', ')}`);
+				await this.ensureGroupObject(`groups.${id}`, 'channel', {name: group.name});
+				for (const [category, entry] of Object.entries(categories)) {
+					await this.ensureGroupObject(`groups.${id}.${category}`, 'channel', {name: category});
+					const decimals = calculation.normalizeDecimals(entry.kind === 'financial' ? this.config.decimalsCosts : this.config.decimalsQuantity, entry.kind === 'financial' ? 2 : 3);
+					for (const [period, value] of Object.entries(entry.values)) {
+						const stateId = `groups.${id}.${category}.${period}`;
+						await this.ensureGroupObject(stateId, 'state', {name: period, type: 'number', role: 'value', read: true, write: false, unit: entry.unit, def: 0});
+						await this.setStateChangedAsync(stateId, {val: calculation.roundValue(value, decimals), ack: true});
+					}
+				}
+			}
+			const names = [...groups.keys()].sort().join('|');
+			if (this.groupNames !== names) {
+				this.groupNames = names;
+				await this.removeUnusedGroups(new Set(groups.keys()));
+			}
+		} catch (error) {
+			this.errorHandling('[writeGroupSums]', error);
+		}
+	}
+
+	/**
+	 * Create a group object once per run of the adapter, or again after its unit changed.
+	 * @param {string} id - Object ID relative to this instance
+	 * @param {'channel' | 'state'} type - Object type
+	 * @param {object} common - Common part of the object
+	 */
+	async ensureGroupObject(id, type, common) {
+		const key = `${id}|${common.unit || ''}`;
+		if (this.groupObjects.has(key)) return;
+		await this.extendObjectIfChanged(id, {type, common, native: {}});
+		this.groupObjects.add(key);
+	}
+
+	/**
+	 * Delete the states of groups that no source uses any more (#60).
+	 * @param {Set<string>} used - Group IDs in use
+	 */
+	async removeUnusedGroups(used) {
+		const objects = await this.getObjectViewAsync('system', 'channel', {
+			startkey: `${this.namespace}.groups.`,
+			endkey: `${this.namespace}.groups.\u9999`,
+		});
+		for (const row of (objects && objects.rows) || []) {
+			const id = row.id.slice(`${this.namespace}.groups.`.length);
+			if (id.includes('.') || used.has(id)) continue;
+			await this.delObjectAsync(`groups.${id}`, {recursive: true});
+			for (const key of [...this.groupObjects]) {
+				if (key.startsWith(`groups.${id}.`) || key.startsWith(`groups.${id}|`)) this.groupObjects.delete(key);
+			}
+		}
+	}
+
+	/**
 	 * @param {string} stateID - Source state ID
 	 */
 	scheduleStatisticsJsonWrite(stateID) {
+		this.scheduleGroupSums();
 		if (this.statisticsJsonTimers[stateID]) return;
 		this.statisticsJsonTimers[stateID] = this.setTimeout(() => {
 			delete this.statisticsJsonTimers[stateID];
@@ -2256,6 +2354,8 @@ class Sourceanalytix extends utils.Adapter {
 						name: commonData.name || 'No name known, please provide alias',
 						pulsesPerUnit,
 						energyPerUnit,
+						advancePayment: calculation.normalizePulsesPerUnit(customData.advancePayment),
+						sumGroup: groupSums.normalizeGroupName(customData.sumGroup),
 						stateType: customData.selectedPrice,
 						stateUnit: useUnit,
 						useUnit: selectedPriceConfig.unitType,
@@ -2410,6 +2510,34 @@ class Sourceanalytix extends utils.Adapter {
 				await this.doLocalStateCreate(stateID, state, state, false, !this.isBillingYearActive(), true);
 			}
 
+			// Expected value of the whole year (#151)
+			const forecastUnit = this.unitPriceDef.unitConfig[stateDetails.useUnit];
+			for (const [category, enabled, unit] of [
+				[stateDetails.headCategory, stateDetails.consumption, stateDetails.useUnit],
+				[stateDetails.financialCategory, stateDetails.costs, this.currency],
+			]) {
+				const id = `${stateDetails.deviceName}.currentYear.${category}.${forecastState}`;
+				if (enabled) {
+					await this.localSetObject(id, {
+						name: stateNames.getPeriodStateName(category, forecastState) || forecastState,
+						role: stateNames.getStateRole(category, unit === this.currency ? undefined : forecastUnit && forecastUnit.category),
+						unit,
+					});
+				} else {
+					await this.localDeleteState(id);
+				}
+			}
+
+			// Monthly advance payment compared with the costs of the year (#3)
+			for (const [state, name] of Object.entries(advanceStates)) {
+				const id = `${stateDetails.deviceName}.currentYear.costs.${state}`;
+				if (this.usesAdvancePayment(stateDetails)) {
+					await this.localSetObject(id, {name, type: 'number', role: 'value', read: true, write: false, unit: this.currency, def: 0});
+				} else {
+					await this.localDeleteState(id);
+				}
+			}
+
 			// Create state for cumulative reading
 			const stateName = 'cumulativeReading';
 			await this.doLocalStateCreate(stateID, stateName, 'Cumulative Reading', true);
@@ -2420,6 +2548,7 @@ class Sourceanalytix extends utils.Adapter {
 			// Recover a calendar reset missed while the adapter was stopped.
 			await this.processPeriodRollover(stateID, new Date());
 			await this.refreshBillingYear(stateID, new Date());
+			await this.refreshForecast(stateID, new Date());
 
 			// Handle calculation
 			const value = await this.getForeignStateAsync(stateID);
@@ -2910,6 +3039,7 @@ class Sourceanalytix extends utils.Adapter {
 			},
 		});
 		if (changes.month) await this.refreshBillingYear(stateID, date);
+		if (changes.month) await this.refreshForecast(stateID, date);
 		await this.writeCurrentPeriodValuesAfterReset(stateID, Number(reading), date);
 		await this.persistPeriodMemory(stateID, currentPeriods);
 		await this.refreshStatisticsJson(stateID);
@@ -2965,6 +3095,62 @@ class Sourceanalytix extends utils.Adapter {
 	}
 
 	/**
+	 * Read last year's month archives for the forecast of the whole year (#151).
+	 * Runs at the start of a source and at every change of month.
+	 * @param {string} stateID - Source state ID
+	 * @param {Date} date - Current date
+	 */
+	async refreshForecast(stateID, date) {
+		const activeState = this.activeStates[stateID];
+		if (!this.forecastBase) this.forecastBase = {};
+		delete this.forecastBase[stateID];
+		if (!activeState || !activeState.stateDetails) return;
+		const details = activeState.stateDetails;
+		const lastYear = date.getFullYear() - 1;
+		const month = date.getMonth() + 1;
+		const base = Object.fromEntries([]);
+		for (const [kind, category, enabled] of [
+			['quantity', details.headCategory, details.consumption],
+			['costs', details.financialCategory, details.costs],
+		]) {
+			if (!enabled) continue;
+			let rest = 0;
+			let current = 0;
+			let found = false;
+			for (let entry = month; entry <= 12; entry++) {
+				const state = await this.getStateAsync(`${details.deviceName}.${lastYear}.${category}.months.${months[entry - 1]}`);
+				const value = state ? this.parsePriceValue(state.val) : null;
+				if (value === null) continue;
+				found = true;
+				if (entry === month) current = value;
+				else rest += value;
+			}
+			base[kind] = found ? {rest, month: current} : null;
+		}
+		this.forecastBase[stateID] = base;
+	}
+
+	/**
+	 * Write the expected value of the whole calendar year (#151).
+	 * @param {string} stateID - Source state ID
+	 * @param {'quantity' | 'costs'} kind - Consumption or costs
+	 * @param {number} yearValue - Value of the running calendar year
+	 * @param {number} monthValue - Value of the running month
+	 * @param {Date} date - Current date
+	 */
+	async writeForecast(stateID, kind, yearValue, monthValue, date) {
+		const activeState = this.activeStates[stateID];
+		if (!activeState || !activeState.stateDetails) return;
+		const base = this.forecastBase && this.forecastBase[stateID];
+		const forecast = calculation.forecastYear({yearValue, monthValue, lastYear: base ? base[kind] || null : null, date: date || new Date()});
+		if (forecast === null) return;
+		const details = activeState.stateDetails;
+		const category = kind === 'costs' ? details.financialCategory : details.headCategory;
+		const rounded = kind === 'costs' ? await this.roundCosts(forecast, stateID) : await this.roundDigits(forecast, stateID);
+		await this.setStateChangedAsync(`${details.deviceName}.currentYear.${category}.${forecastState}`, {val: rounded, ack: true});
+	}
+
+	/**
 	 * Write the running billing year: calendar year plus the difference from the archives (#2).
 	 * @param {string} stateID - Source state ID
 	 * @param {'quantity' | 'costs'} kind - Consumption or costs
@@ -2978,6 +3164,36 @@ class Sourceanalytix extends utils.Adapter {
 		const value = Number(yearValue) + offsets[kind];
 		const rounded = kind === 'costs' ? await this.roundCosts(value, stateID) : await this.roundDigits(value, stateID);
 		await this.setStateChangedAsync(`${details.deviceName}.currentYear.${category}.06_currentBillingYear`, {val: rounded, ack: true});
+	}
+
+	/**
+	 * Whether a source compares a monthly advance payment with its costs (#3)
+	 * @param {object} stateDetails - Source details
+	 * @returns {boolean} True when the advance payment states are written
+	 */
+	usesAdvancePayment(stateDetails) {
+		return !!stateDetails && !!stateDetails.costs && stateDetails.financialCategory === 'costs' && stateDetails.advancePayment > 0;
+	}
+
+	/**
+	 * Write the advance payments paid in the running (billing) year and the balance against
+	 * its costs: positive means a refund, negative an additional payment (#3).
+	 * @param {string} stateID - Source state ID
+	 * @param {number} yearCosts - Costs of the running calendar year
+	 * @param {Date} date - Current date
+	 */
+	async writeAdvancePayment(stateID, yearCosts, date) {
+		const details = this.activeStates[stateID] && this.activeStates[stateID].stateDetails;
+		if (!this.usesAdvancePayment(details)) return;
+		const billing = this.isBillingYearActive();
+		const offsets = this.billingOffsets && this.billingOffsets[stateID];
+		const costs = Number(yearCosts) + (billing && offsets && offsets.costs !== undefined ? offsets.costs : 0);
+		const startMonth = billing ? Number(this.config.billingStartMonth) : 1;
+		const result = calculation.calculateAdvancePayment(details.advancePayment, date || new Date(), startMonth, costs);
+		if (!result) return;
+		const root = `${details.deviceName}.currentYear.costs`;
+		await this.setStateChangedAsync(`${root}.07_advancePaid`, {val: await this.roundCosts(result.paid, stateID), ack: true});
+		await this.setStateChangedAsync(`${root}.08_advanceBalance`, {val: await this.roundCosts(result.balance, stateID), ack: true});
 	}
 
 	/**
@@ -3080,6 +3296,7 @@ class Sourceanalytix extends utils.Adapter {
 		}
 		await this.refreshStatisticsJson(stateID);
 		await this.refreshBillingYear(stateID, new Date());
+		await this.refreshForecast(stateID, new Date());
 	}
 
 	/**
@@ -3202,6 +3419,7 @@ class Sourceanalytix extends utils.Adapter {
 			this.periodCheckInterval = this.setInterval(async () => {
 				try {
 					await this.runPeriodRollovers('safety check');
+					await this.checkSourceProblems();
 				} catch (error) {
 					this.errorHandling(`[periodCheck]`, error);
 					this.calcBlock = false;
@@ -3371,6 +3589,57 @@ class Sourceanalytix extends utils.Adapter {
 			native: {},
 		});
 		this.subscribeStates(recoverPeriodsState);
+		// Problems of all sources for VIS, scripts and push messages (#1317)
+		await this.extendObjectIfChanged('info.problems', {
+			type: 'state',
+			common: {name: 'Problems of the sources', type: 'string', role: 'json', read: true, write: false, def: '[]'},
+			native: {},
+		});
+		await this.extendObjectIfChanged('info.problemCount', {
+			type: 'state',
+			common: {name: 'Number of problems', type: 'number', role: 'value', read: true, write: false, def: 0},
+			native: {},
+		});
+	}
+
+	/**
+	 * Check all sources and write the problems to the info states (#1317).
+	 */
+	async checkSourceProblems() {
+		try {
+			const sources = await this.buildSourceSummaries();
+			const {problems} = sourceOverview.buildProblems(sources, Date.now());
+			await this.writeProblemStates(problems);
+		} catch (error) {
+			this.errorHandling('[checkSourceProblems]', error);
+		}
+	}
+
+	/**
+	 * Write info.problems and info.problemCount, and send an ioBroker notification for each
+	 * error that was not there at the last check (#1317).
+	 * @param {Array<{id: string, source: string, name: string, code: string, severity: string}>} problems - Result of buildProblems
+	 */
+	async writeProblemStates(problems) {
+		const summary = sourceOverview.summarizeProblems(problems);
+		if (!this.knownProblems) {
+			const stored = await this.getStateAsync('info.problems');
+			let previous = [];
+			try {
+				previous = stored && typeof stored.val === 'string' ? JSON.parse(stored.val) : [];
+			} catch {
+				previous = [];
+			}
+			this.knownProblems = new Set(Array.isArray(previous) ? previous.map(problem => problem && problem.id) : []);
+		}
+		const newErrors = sourceOverview.getNewErrors(summary, this.knownProblems);
+		this.knownProblems = new Set(summary.map(problem => problem.id));
+		await this.setStateChangedAsync('info.problems', {val: JSON.stringify(summary), ack: true});
+		await this.setStateChangedAsync('info.problemCount', {val: summary.length, ack: true});
+		if (newErrors.length && typeof this.registerNotification === 'function') {
+			const message = newErrors.map(problem => `${problem.name}: ${problem.text}`).join('\n');
+			await this.registerNotification('sourceanalytix', 'sourceProblem', message);
+		}
 	}
 
 	/**
@@ -3439,6 +3708,13 @@ class Sourceanalytix extends utils.Adapter {
 				unit: forceUnit ? forceUnit : stateDetails.useUnit,
 				def: 0,
 			};
+			// Readable, translated names and matching roles for the period states (#1318)
+			const unitDefinition = this.unitPriceDef && this.unitPriceDef.unitConfig ? this.unitPriceDef.unitConfig[stateDetails.useUnit] : undefined;
+			const describe = category => ({
+				...commonData,
+				name: (isCurrent && stateNames.getPeriodStateName(category, stateRoot)) || name,
+				role: stateNames.getStateRole(category, forceUnit ? undefined : unitDefinition && unitDefinition.category),
+			});
 
 			// Define if state should be created at root level
 			if (atDeviceRoot) {
@@ -3456,12 +3732,12 @@ class Sourceanalytix extends utils.Adapter {
 					switch (stateDetails.headCategory) {
 
 						case 'consumed':
-							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.consumed.${stateRoot}`, commonData);
+							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.consumed.${stateRoot}`, describe('consumed'));
 							await this.localDeleteState(`${stateDetails.deviceName}.${dateRoot}.delivered.${stateRoot}`);
 							break;
 
 						case 'delivered':
-							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.delivered.${stateRoot}`, commonData);
+							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.delivered.${stateRoot}`, describe('delivered'));
 							await this.localDeleteState(`${stateDetails.deviceName}.${dateRoot}.consumed.${stateRoot}`);
 							break;
 
@@ -3484,7 +3760,7 @@ class Sourceanalytix extends utils.Adapter {
 
 					// Do not create StateRoot values
 					if (!basicStates.includes(stateRoot)) {
-						await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.meterReadings.${stateRoot}`, commonData);
+						await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.meterReadings.${stateRoot}`, describe('meterReadings'));
 					}
 
 				} else if (deleteState || !stateDetails.meter_values) {
@@ -3504,13 +3780,13 @@ class Sourceanalytix extends utils.Adapter {
 
 						case 'costs':
 							// await this.ChannelCreate(device, head_category, head_category);
-							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.costs.${stateRoot}`, commonData);
+							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.costs.${stateRoot}`, describe('costs'));
 							await this.localDeleteState(`${stateDetails.deviceName}.${dateRoot}.earnings.${stateRoot}`);
 							break;
 
 						case 'earnings':
 							// await this.ChannelCreate(device, head_category, head_category);
-							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.earnings.${stateRoot}`, commonData);
+							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.earnings.${stateRoot}`, describe('earnings'));
 							await this.localDeleteState(`${stateDetails.deviceName}.${dateRoot}.costs.${stateRoot}`);
 							break;
 
@@ -3562,6 +3838,9 @@ class Sourceanalytix extends utils.Adapter {
 				name: commonData.name,
 				unit: commonData.unit,
 				type: 'number',
+				role: commonData.role || 'value',
+				read: true,
+				write: false,
 				def : 0
 			},
 			native: {},
@@ -4426,6 +4705,75 @@ class Sourceanalytix extends utils.Adapter {
 	}
 
 	/**
+	 * Action "Switch datapoint" (#1271): another datapoint continues the source. The settings,
+	 * the folder and all collected values move over; the total continues where it was.
+	 * @param {string} stateID - Active source state ID
+	 * @param {unknown} target - ID of the new datapoint
+	 * @param {boolean} dryRun - Only return the preview
+	 * @returns {Promise<object>} Result for the message callback
+	 */
+	async switchSource(stateID, target, dryRun) {
+		const activeState = this.activeStates[stateID];
+		const details = activeState.stateDetails;
+		if (typeof target !== 'string' || !target || target === stateID) return {error: 'invalidTarget', message: 'No other datapoint given'};
+		const targetObject = await this.getForeignObjectAsync(target);
+		if (!targetObject || targetObject.type !== 'state') return {error: 'sourceNotFound', message: `${target} does not exist`};
+		const targetCustom = targetObject.common && targetObject.common.custom && targetObject.common.custom[this.namespace];
+		if (this.activeStates[target] || (targetCustom && sourceOverview.isSourceRunning(targetCustom))) {
+			return {error: 'alreadySource', message: `${target} is already a SourceAnalytix source`};
+		}
+		const sourceObject = await this.getForeignObjectAsync(stateID);
+		const custom = sourceObject && sourceObject.common && sourceObject.common.custom && sourceObject.common.custom[this.namespace];
+		if (!custom) return {error: 'notConfigured', message: `${stateID} has no SourceAnalytix settings`};
+
+		const unitConfig = this.unitPriceDef.unitConfig;
+		const selectedUnit = typeof custom.selectedUnit === 'string' && custom.selectedUnit !== 'Detect automatically' ? custom.selectedUnit : null;
+		const targetUnit = selectedUnit || calculation.resolveUnit(targetObject.common.unit, unitConfig);
+		if (!targetUnit || !calculation.areUnitsCompatible(unitConfig[targetUnit], unitConfig[details.useUnit], details.pulsesPerUnit, details.energyPerUnit)) {
+			return {error: 'unitIncompatible', message: `Unit ${targetObject.common.unit} of ${target} does not match ${details.useUnit}`};
+		}
+		const cumulative = this.getNumberOrDefault(activeState.calcValues.cumulativeValue, 0);
+		let offset = this.getNumberOrDefault(activeState.calcValues.valueAtDeviceReset, 0);
+		let reading = null;
+		if (!this.usesOwnTotal(details)) {
+			const state = await this.getForeignStateAsync(target);
+			const raw = state ? this.parsePriceValue(state.val) : null;
+			reading = raw === null ? null : calculation.convertUnitValue(raw, unitConfig[targetUnit], unitConfig[details.useUnit], details.pulsesPerUnit, details.energyPerUnit);
+			if (reading === null || !Number.isFinite(reading)) return {error: 'invalidValue', message: `${target} has no numeric value`};
+			// The total continues: new reading + offset = total so far
+			offset = cumulative - reading;
+		}
+		const result = {ok: true, unit: details.useUnit, cumulative, reading, valueAtDeviceReset: offset, outputId: details.deviceName};
+		if (dryRun) return result;
+
+		this.stopStatisticsJsonUpdates(stateID);
+		delete this.activeStates[stateID];
+		delete this.previousCalculationRounded[stateID];
+		this.unsubscribeForeignStates(stateID);
+		// The folder belongs to the new datapoint before its settings arrive, so it may keep the output ID
+		await this.extendObjectAsync(details.deviceName, {native: {sourceState: target}});
+		await this.extendForeignObjectAsync(stateID, {common: {custom: {[this.namespace]: null}}});
+		const name = details.alias || details.name;
+		await this.extendForeignObjectAsync(target, {
+			common: {
+				custom: {
+					[this.namespace]: {
+						...custom,
+						enabled: true,
+						alias: typeof name === 'string' ? name : custom.alias,
+						outputId: details.deviceName,
+						cumulativeValue: cumulative,
+						valueAtDeviceReset: offset,
+						pendingMeterSwap: null,
+					},
+				},
+			},
+		});
+		this.log.info(`Source ${stateID} switched to ${target}: total ${cumulative} ${details.useUnit} continues, valueAtDeviceReset ${offset}`);
+		return result;
+	}
+
+	/**
 	 * Create the state that shows the progress of a running cost recalculation.
 	 */
 	async ensureCostRecalculationState() {
@@ -4549,6 +4897,7 @@ class Sourceanalytix extends utils.Adapter {
 			}
 			await this.refreshStatisticsJson(job.stateID);
 			await this.refreshBillingYear(job.stateID, new Date());
+			await this.refreshForecast(job.stateID, new Date());
 			this.log.info(`Costs of ${job.stateID} recalculated from ${new Date(from).toISOString()} for ${job.periods.length} periods`);
 		}
 		await writeProgress(false);
@@ -4635,6 +4984,22 @@ class Sourceanalytix extends utils.Adapter {
 		await this.extendForeignObjectAsync(sourceId, {common: {custom: {[this.namespace]: null}}});
 		this.log.info(`Removed the settings of ${sourceId}, it had no output folder`);
 		return result;
+	}
+
+	/**
+	 * All values of a source folder as CSV (#873). Finds the folder like "Delete data".
+	 * @param {unknown} source - Source state ID
+	 * @param {unknown} requestedOutputId - Output folder, if no source is given
+	 * @returns {Promise<object>} {ok, outputId, csv} or an error
+	 */
+	async exportSourceData(source, requestedOutputId) {
+		const found = await this.deleteSourceData(source, requestedOutputId, true);
+		if (!found || !found.ok) return found;
+		if (!found.outputId) return {error: 'outputNotFound', message: 'No output folder found for this source'};
+		const root = this.getFullOutputRoot(found.outputId);
+		const states = await this.getOutputTreeStates(found.outputId);
+		const objects = await this.getForeignObjectsAsync(`${root}.*`, 'state');
+		return {ok: true, outputId: found.outputId, csv: sourceActions.buildExportCsv(root, states, objects || {})};
 	}
 
 	/**
@@ -4794,7 +5159,7 @@ class Sourceanalytix extends utils.Adapter {
 			const state = states[id];
 			return state ? this.parsePriceValue(state.val) : null;
 		};
-		for (const period of [...basicStates, ...basicPreviousStates]) {
+		for (const period of [...basicStates, ...basicPreviousStates, ...billingStates, forecastState, ...Object.keys(advanceStates)]) {
 			values[period] = {
 				quantity: read(`${root}.currentYear.${details.headCategory}.${period}`),
 				money: details.costs ? read(`${root}.currentYear.${details.financialCategory}.${period}`) : null,
@@ -4951,6 +5316,11 @@ class Sourceanalytix extends utils.Adapter {
 		const sources = await this.buildSourceSummaries();
 		const {problems, passed} = sourceOverview.buildProblems(sources, Date.now());
 		for (const source of sources) source.status = sourceOverview.getSourceStatus(source, problems);
+		try {
+			await this.writeProblemStates(problems);
+		} catch (error) {
+			this.errorHandling('[getSourcesOverview] problem states', error);
+		}
 		return {
 			ok: true,
 			sources,
@@ -4980,6 +5350,7 @@ class Sourceanalytix extends utils.Adapter {
 		if (command === 'deleteSourceData') {
 			return this.deleteSourceData(message.source, message.outputId, dryRun);
 		}
+		if (command === 'exportData') return this.exportSourceData(message.source, message.outputId);
 		if (command === 'recalcCosts') {
 			const from = typeof message.from === 'number' ? message.from : Date.parse(String(message.from));
 			if (!Number.isFinite(from) || from > Date.now()) return {error: 'invalidDate', message: `Date ${JSON.stringify(message.from)} is not valid`};
@@ -4997,6 +5368,7 @@ class Sourceanalytix extends utils.Adapter {
 		const resolved = this.resolveActionSource(message.source);
 		if ('error' in resolved) return resolved;
 		if (command === 'setCumulative') return this.alignMeterReading(resolved.stateID, message.value, dryRun);
+		if (command === 'switchSource') return this.switchSource(resolved.stateID, message.target, dryRun);
 		return this.applyMeterSwap(resolved.stateID, message.oldEnd, message.newStart, message.date, dryRun);
 	}
 
@@ -5008,7 +5380,7 @@ class Sourceanalytix extends utils.Adapter {
 	 * @returns {boolean} Whether the sender may run the command
 	 */
 	isSenderAllowed(command, from) {
-		if (['getSources', 'checkProblems', 'findCandidates'].includes(command)) return true;
+		if (['getSources', 'checkProblems', 'findCandidates', 'exportData'].includes(command)) return true;
 		if (typeof from !== 'string') return false;
 		if (from === `system.adapter.${this.namespace}`) return true;
 		return /^system\.adapter\.(admin|javascript|node-red)\.\d+$/.test(from);
@@ -5095,6 +5467,8 @@ class Sourceanalytix extends utils.Adapter {
 			case 'setCumulative':
 			case 'meterSwap':
 			case 'recalcCosts':
+			case 'exportData':
+			case 'switchSource':
 			case 'deleteSourceData': {
 				let response;
 				try {
@@ -5133,6 +5507,10 @@ class Sourceanalytix extends utils.Adapter {
 			}
 			for (const timer of Object.values(this.statisticsJsonTimers)) {
 				this.clearTimeout(timer);
+			}
+			if (this.groupSumTimer) {
+				this.clearTimeout(this.groupSumTimer);
+				this.groupSumTimer = null;
 			}
 			this.statisticsJsonTimers = {};
 			this.log.info(`SourceAnalytix stopped, now you have to calculate by yourself :'( ...`);

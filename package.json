@@ -27,13 +27,7 @@
   "files": [
     "admin",
     "io-package.json",
-    "lib/calculation.js",
-    "lib/dynamic-pricing.js",
-    "lib/output-id.js",
-    "lib/source-actions.js",
-    "lib/source-checks.js",
-    "lib/source-overview.js",
-    "lib/statistics-json.js",
+    "lib/*.js",
     "main.js"
   ],
   "dependencies": {
