@@ -27,10 +27,14 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '24.x'
+      # ESLint and its ioBroker config come from the root package
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix src-admin ci
       - name: Type check and lint the settings page
         working-directory: src-admin
         run: |
-          npm ci
           npx tsc --noEmit -p .
           npm run lint -- src
       - name: Build the settings page
