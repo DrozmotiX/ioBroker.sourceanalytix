@@ -111,6 +111,7 @@
     "sa_err_outputNotFound": "There is no folder for this source.",
     "sa_err_powerSource": "Power sources have no meter swap.",
     "sa_err_priceMissing": "This price definition does not exist.",
+    "sa_err_senderNotAllowed": "This action is only accepted from Admin, scripts and Node-RED.",
     "sa_err_sourceNotActive": "The source is not running.",
     "sa_err_sourceNotFound": "The datapoint does not exist.",
     "sa_err_unitIncompatible": "Unit does not match the price definition.",

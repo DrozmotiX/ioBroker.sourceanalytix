@@ -46,3 +46,25 @@ describe('errorHandling', () => {
 		assert.equal(logs.debug.length, 1);
 	});
 });
+
+describe('sender of commands that change data (#1305)', () => {
+	const {adapter} = createAdapter(null);
+	adapter.namespace = 'sourceanalytix.0';
+
+	it('accepts Admin, scripts, Node-RED and the instance itself', () => {
+		for (const from of ['system.adapter.admin.0', 'system.adapter.javascript.1', 'system.adapter.node-red.0', 'system.adapter.sourceanalytix.0']) {
+			assert.equal(adapter.isSenderAllowed('deleteSourceData', from), true, from);
+		}
+	});
+
+	it('refuses visualisations, web clients and unknown senders', () => {
+		for (const from of ['system.adapter.web.0', 'system.adapter.socketio.0', 'system.adapter.vis-2.0', 'system.adapter.admin', undefined]) {
+			assert.equal(adapter.isSenderAllowed('saveSource', from), false, String(from));
+		}
+	});
+
+	it('lets every sender read', () => {
+		assert.equal(adapter.isSenderAllowed('getSources', 'system.adapter.web.0'), true);
+		assert.equal(adapter.isSenderAllowed('checkProblems', undefined), true);
+	});
+});

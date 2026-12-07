@@ -4859,6 +4859,20 @@ class Sourceanalytix extends utils.Adapter {
 		return this.applyMeterSwap(resolved.stateID, message.oldEnd, message.newStart, message.date, dryRun);
 	}
 
+	/**
+	 * Commands that change settings or data are accepted from Admin, scripts and Node-RED only.
+	 * Visualisations and web or socket clients, where restricted users may act, can read (#1305).
+	 * @param {string} command - Message command
+	 * @param {unknown} from - Sender, for example system.adapter.admin.0
+	 * @returns {boolean} Whether the sender may run the command
+	 */
+	isSenderAllowed(command, from) {
+		if (['getSources', 'checkProblems', 'findCandidates'].includes(command)) return true;
+		if (typeof from !== 'string') return false;
+		if (from === `system.adapter.${this.namespace}`) return true;
+		return /^system\.adapter\.(admin|javascript|node-red)\.\d+$/.test(from);
+	}
+
 	//Function to handle messages from State settings and provide Unit and Price definitions
 	async onMessage(obj) {
 		if (!obj) return;
@@ -4943,7 +4957,9 @@ class Sourceanalytix extends utils.Adapter {
 			case 'deleteSourceData': {
 				let response;
 				try {
-					response = await this.handleActionMessage(obj.command, obj.message || {});
+					response = this.isSenderAllowed(obj.command, obj.from)
+						? await this.handleActionMessage(obj.command, obj.message || {})
+						: {error: 'senderNotAllowed', message: `${obj.command} is not accepted from ${obj.from}`};
 				} catch (error) {
 					this.errorHandling(`[onMessage] ${obj.command}`, error);
 					response = {error: 'failed', message: error instanceof Error ? error.message : String(error)};

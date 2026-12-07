@@ -111,6 +111,7 @@
     "sa_err_outputNotFound": "Zu dieser Quelle gibt es keinen Ordner.",
     "sa_err_powerSource": "Bei Leistungsquellen gibt es keinen Zählertausch.",
     "sa_err_priceMissing": "Diese Preisdefinition gibt es nicht.",
+    "sa_err_senderNotAllowed": "Diese Aktion nimmt SourceAnalytix nur von Admin, Skripten und Node-RED an.",
     "sa_err_sourceNotActive": "Die Quelle läuft gerade nicht.",
     "sa_err_sourceNotFound": "Den Datenpunkt gibt es nicht.",
     "sa_err_unitIncompatible": "Einheit passt nicht zur Preisdefinition.",
