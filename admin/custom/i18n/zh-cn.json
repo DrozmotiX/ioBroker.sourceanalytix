@@ -295,7 +295,7 @@
     "sa_suggest_offsetAboveTotal": "\"Align meter reading\". Otherwise SourceAnalytix realigns the offset with the next value.",
     "sa_suggest_powerSilent": "Check the device. Long gaps are extrapolated; the setting \"maximum gap\" discards them.",
     "sa_suggest_priceMissing": "Choose another price definition.",
-    "sa_suggest_priceUnitChanged": "Choose a price definition in the unit of the stored data, or delete the data to start again in the new unit. Values are not converted.",
+    "sa_suggest_priceUnitChanged": "Choose a price definition in the unit of the stored data, or delete the data to start again in the new unit.",
     "sa_suggest_resetDetectionOff": "Switch on reset detection.",
     "sa_suggest_rolloverMissed": "\"Recover periods\".",
     "sa_suggest_sourceDeleted": "Deactivate or delete the data. Switching the datapoint is planned.",

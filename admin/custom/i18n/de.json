@@ -295,7 +295,7 @@
     "sa_suggest_offsetAboveTotal": "„Zählerstand angleichen“. SourceAnalytix richtet den Offset sonst mit dem nächsten Wert selbst aus.",
     "sa_suggest_powerSilent": "Prüfe das Gerät. Lange Lücken werden hochgerechnet; die Einstellung „maximale Lücke“ verwirft sie.",
     "sa_suggest_priceMissing": "Andere Preisdefinition wählen.",
-    "sa_suggest_priceUnitChanged": "Wähle eine Preisdefinition in der Einheit der gespeicherten Daten oder lösche die Daten, um in der neuen Einheit neu zu beginnen. Werte werden nicht umgerechnet.",
+    "sa_suggest_priceUnitChanged": "Wähle eine Preisdefinition in der Einheit der gespeicherten Daten oder lösche die Daten, um in der neuen Einheit neu zu beginnen.",
     "sa_suggest_resetDetectionOff": "Reset-Erkennung einschalten.",
     "sa_suggest_rolloverMissed": "„Perioden nachholen“.",
     "sa_suggest_sourceDeleted": "Deaktivieren oder Daten löschen. Datenpunkt wechseln ist geplant.",

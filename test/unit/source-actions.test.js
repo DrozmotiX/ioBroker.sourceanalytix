@@ -391,3 +391,65 @@ describe('instant actions on the adapter', () => {
 		assert.equal(customRemoved, true);
 	});
 });
+
+describe('unit change of the price definition (#1310)', () => {
+	const {convertSourceSettings} = require('../../lib/source-actions');
+
+	it('converts start values, offset and a pending meter swap', () => {
+		const updates = convertSourceSettings({
+			start_day: 48210, start_week: '48000', start_month: '', start_quarter: null, start_year: 0,
+			valueAtDeviceReset: 1200.5, pendingMeterSwap: {rawAtSwap: 48213, newStart: 3, date: 5},
+			selectedPrice: 'power',
+		}, 0.001);
+		assert.deepEqual(updates, {
+			start_day: 48.21, start_week: 48, start_year: 0, valueAtDeviceReset: 1.2005,
+			pendingMeterSwap: {rawAtSwap: 48.213, newStart: 0.003, date: 5},
+		});
+	});
+});
+
+describe('converting the stored data into a new unit (#1310)', () => {
+	it('scales quantity states and the cost tracker, but not the costs', async () => {
+		const Module = require('node:module');
+		const originalLoad = Reflect.get(Module, '_load');
+		Reflect.set(Module, '_load', function load(request, parent, isMain) {
+			if (request === '@iobroker/adapter-core') return {Adapter: class {}};
+			return originalLoad.call(Module, request, parent, isMain);
+		});
+		const {Sourceanalytix} = require('../../main');
+		Reflect.set(Module, '_load', originalLoad);
+
+		const adapter = Object.create(Sourceanalytix.prototype);
+		adapter.namespace = 'sourceanalytix.0';
+		adapter.log = {warn: () => {}, info: () => {}, debug: () => {}, error: () => {}};
+		adapter.sourceCustomUpdates = new Map();
+		const objects = {
+			'sourceanalytix.0.meter.cumulativeReading': {common: {unit: 'kWh'}},
+			'sourceanalytix.0.meter.currentYear.consumed.01_currentDay': {common: {unit: 'kWh'}},
+			'sourceanalytix.0.meter.currentYear.costs.01_currentDay': {common: {unit: '€'}},
+		};
+		const states = {
+			'sourceanalytix.0.meter.cumulativeReading': {val: 48213},
+			'sourceanalytix.0.meter.currentYear.consumed.01_currentDay': {val: 12.5},
+			'sourceanalytix.0.meter.currentYear.costs.01_currentDay': {val: 4.1},
+			'sourceanalytix.0.meter.dynamicCostMemory': {val: JSON.stringify({version: 2, lastReading: 48213})},
+		};
+		const customWrites = [];
+		adapter.getForeignObjectsAsync = async () => objects;
+		adapter.getForeignStateAsync = async id => states[id] || null;
+		adapter.setForeignStateAsync = async (id, state) => { states[id] = state; };
+		adapter.extendForeignObjectAsync = async (id, extension) => { Object.assign(objects[id].common, extension.common); };
+		adapter.persistSourceMemory = async (id, updates) => customWrites.push(updates);
+
+		const converted = await adapter.convertOutputUnit('shelly.0.energy', 'meter', {start_day: 48200}, 'kWh', 'MWh', 0.001);
+
+		assert.equal(states['sourceanalytix.0.meter.cumulativeReading'].val, 48.213);
+		assert.equal(states['sourceanalytix.0.meter.currentYear.consumed.01_currentDay'].val, 0.0125);
+		assert.equal(states['sourceanalytix.0.meter.currentYear.costs.01_currentDay'].val, 4.1);
+		assert.equal(objects['sourceanalytix.0.meter.cumulativeReading'].common.unit, 'MWh');
+		assert.equal(objects['sourceanalytix.0.meter.currentYear.costs.01_currentDay'].common.unit, '€');
+		assert.equal(JSON.parse(states['sourceanalytix.0.meter.dynamicCostMemory'].val).lastReading, 48.213);
+		assert.deepEqual(converted, {start_day: 48.2});
+		assert.deepEqual(customWrites, [{start_day: 48.2}]);
+	});
+});

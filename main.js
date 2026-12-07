@@ -2120,7 +2120,7 @@ class Sourceanalytix extends utils.Adapter {
 				);
 
 				// Load start value from config to memory (avoid wrong calculations at meter reset, set to 0 if empty)
-				const valueAtDeviceReset = (customData.valueAtDeviceReset || customData.valueAtDeviceReset === 0) ? customData.valueAtDeviceReset : null;
+				let valueAtDeviceReset = (customData.valueAtDeviceReset || customData.valueAtDeviceReset === 0) ? customData.valueAtDeviceReset : null;
 
 				// Read current known total value to memory (if present)
 				let cumulativeValue = await this.getCumulatedValue(stateID, newDeviceName);
@@ -2177,13 +2177,22 @@ class Sourceanalytix extends utils.Adapter {
 						}
 						initError = true;
 					} else {
-						// Total, start values and offset are stored in the unit of the price definition and are not
-						// converted: a definition with another unit would read 48213 kWh as 48213 MWh (#1310)
+						// Total, start values and offset are stored in the unit of the price definition. After a
+						// change to another unit of the same kind (kWh to MWh, m³ to l) they are converted once,
+						// otherwise 48213 kWh would be read as 48213 MWh (#1310)
 						const outputUnit = await this.getOutputUnit(newDeviceName);
 						if (sourceOverview.isOutputUnitChanged(outputUnit, targetUnit, this.unitPriceDef.unitConfig)) {
-							this.log.error(`The data of ${stateID} is stored in ${outputUnit}, but price definition ${customData.selectedPrice} uses ${targetUnit}. Values are not converted between units.`);
-							this.log.error(`Please choose a price definition in ${outputUnit}, or delete the data of this source on the settings page to start again in ${targetUnit}`);
-							initError = true;
+							const factor = sourceOverview.getOutputUnitFactor(outputUnit, targetUnit, this.unitPriceDef.unitConfig);
+							if (factor === null) {
+								this.log.error(`The data of ${stateID} is stored in ${outputUnit}, but price definition ${customData.selectedPrice} uses ${targetUnit}, which cannot be converted.`);
+								this.log.error(`Please choose a price definition in ${outputUnit}, or delete the data of this source on the settings page to start again in ${targetUnit}`);
+								initError = true;
+							} else {
+								const converted = await this.convertOutputUnit(stateID, newDeviceName, customData, String(outputUnit), targetUnit, factor);
+								Object.assign(customData, converted);
+								cumulativeValue = Number((Number(cumulativeValue) * factor).toPrecision(12));
+								if (valueAtDeviceReset !== null && converted.valueAtDeviceReset !== undefined) valueAtDeviceReset = converted.valueAtDeviceReset;
+							}
 						}
 					}
 				}
@@ -4457,6 +4466,51 @@ class Sourceanalytix extends utils.Adapter {
 		}
 		await writeProgress(false);
 		return result;
+	}
+
+	/**
+	 * Convert the stored data of a source into the unit of its price definition (#1310): every
+	 * state of the output folder in the old unit (total, consumption, meter readings, archives),
+	 * the cost tracker and the start values, offset and pending meter swap in the settings.
+	 * Costs keep their values.
+	 * @param {string} stateID - Source state ID
+	 * @param {string} deviceName - Output folder
+	 * @param {Record<string, unknown>} customData - SourceAnalytix settings of the source
+	 * @param {string} fromUnit - Unit of the stored data
+	 * @param {string} toUnit - Unit of the price definition
+	 * @param {number} factor - Factor from fromUnit to toUnit
+	 * @returns {Promise<Record<string, unknown>>} Converted settings
+	 */
+	async convertOutputUnit(stateID, deviceName, customData, fromUnit, toUnit, factor) {
+		const scale = value => Number((value * factor).toPrecision(12));
+		const objects = await this.getForeignObjectsAsync(`${this.namespace}.${deviceName}.*`, 'state') || {};
+		let count = 0;
+		for (const [id, object] of Object.entries(objects)) {
+			if (!object || !object.common || object.common.unit !== fromUnit) continue;
+			const state = await this.getForeignStateAsync(id);
+			const value = state ? this.parsePriceValue(state.val) : null;
+			if (value !== null) await this.setForeignStateAsync(id, {val: scale(value), ack: true});
+			await this.extendForeignObjectAsync(id, {common: {unit: toUnit}});
+			count++;
+		}
+		const memoryId = `${this.namespace}.${deviceName}.dynamicCostMemory`;
+		const memoryState = await this.getForeignStateAsync(memoryId);
+		if (memoryState && typeof memoryState.val === 'string' && memoryState.val) {
+			try {
+				const memory = JSON.parse(memoryState.val);
+				const lastReading = this.parsePriceValue(memory.lastReading);
+				if (lastReading !== null) {
+					memory.lastReading = scale(lastReading);
+					await this.setForeignStateAsync(memoryId, {val: JSON.stringify(memory), ack: true});
+				}
+			} catch {
+				// An unreadable cost tracker is rebuilt from the next reading
+			}
+		}
+		const converted = sourceActions.convertSourceSettings(customData, factor);
+		if (Object.keys(converted).length) await this.persistSourceMemory(stateID, converted);
+		this.log.warn(`Converted the data of ${stateID} from ${fromUnit} to ${toUnit} (factor ${factor}): ${count} states, start values and offset. Costs are unchanged`);
+		return converted;
 	}
 
 	/**
