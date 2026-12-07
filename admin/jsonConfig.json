@@ -10,6 +10,7 @@
           "type": "custom",
           "url": "custom/customComponents.js",
           "name": "ConfigCustomSourceAnalytixSet/Components/SourcesOverview",
+          "guiApi": 2,
           "i18n": true,
           "xs": 12,
           "sm": 12,
@@ -27,6 +28,7 @@
           "type": "custom",
           "url": "custom/customComponents.js",
           "name": "ConfigCustomSourceAnalytixSet/Components/SourcesProblems",
+          "guiApi": 2,
           "i18n": true,
           "xs": 12,
           "sm": 12,
@@ -55,6 +57,9 @@
               "attr": "cat",
               "title": "Category",
               "width": "13%",
+              "validator": "const name = c => String(c || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_'); const rows = (typeof globalData !== 'undefined' && globalData && Array.isArray(globalData.pricesDefinition)) ? globalData.pricesDefinition : []; return !!String(data.cat || '').trim() && rows.filter(r => r && name(r.cat) === name(data.cat)).length <= 1",
+              "validatorErrorText": "Category empty or used twice",
+              "validatorNoSaveOnError": true,
               "default": "Electricity"
             },
             {
@@ -147,6 +152,8 @@
               "attr": "uPpU",
               "title": "Price p/unit",
               "width": "13%",
+              "validator": "const o = ((originalData && originalData.pricesDefinition) || []).find(r => r && r.cat === data.cat); return !o || !o.validFrom || o.validFrom !== data.validFrom || (Number(o.uPpU) === Number(data.uPpU) && Number(o.uPpM) === Number(data.uPpM))",
+              "validatorErrorText": "Price changed without new valid from",
               "default": 0,
               "step": 0.0001,
               "hidden": "data.priceSource === 'state'"
@@ -180,13 +187,17 @@
               "type": "datePicker",
               "attr": "validFrom",
               "title": "Valid from",
-              "width": "13%"
+              "width": "13%",
+              "validator": "const o = ((originalData && originalData.pricesDefinition) || []).find(r => r && r.cat === data.cat); return !o || !o.validFrom || o.validFrom !== data.validFrom || (Number(o.uPpU) === Number(data.uPpU) && Number(o.uPpM) === Number(data.uPpM))",
+              "validatorErrorText": "Price changed without new valid from"
             },
             {
               "type": "number",
               "attr": "uPpM",
               "title": "Price p/m",
               "width": "8%",
+              "validator": "const o = ((originalData && originalData.pricesDefinition) || []).find(r => r && r.cat === data.cat); return !o || !o.validFrom || o.validFrom !== data.validFrom || (Number(o.uPpU) === Number(data.uPpU) && Number(o.uPpM) === Number(data.uPpM))",
+              "validatorErrorText": "Price changed without new valid from",
               "default": 0,
               "step": 0.01
             }
@@ -210,6 +221,14 @@
         },
         "store_weeks": {
           "type": "checkbox",
+          "confirm": {
+            "condition": "!data.store_weeks",
+            "title": "Delete data?",
+            "text": "Period option off hint",
+            "ok": "Switch off",
+            "cancel": "Cancel",
+            "type": "warning"
+          },
           "label": "Weeks",
           "xs": 12,
           "sm": 4,
@@ -219,6 +238,14 @@
         },
         "store_months": {
           "type": "checkbox",
+          "confirm": {
+            "condition": "!data.store_months",
+            "title": "Delete data?",
+            "text": "Period option off hint",
+            "ok": "Switch off",
+            "cancel": "Cancel",
+            "type": "warning"
+          },
           "label": "Months",
           "xs": 12,
           "sm": 4,
@@ -228,6 +255,14 @@
         },
         "store_quarters": {
           "type": "checkbox",
+          "confirm": {
+            "condition": "!data.store_quarters",
+            "title": "Delete data?",
+            "text": "Period option off hint",
+            "ok": "Switch off",
+            "cancel": "Cancel",
+            "type": "warning"
+          },
           "label": "Quarters",
           "xs": 12,
           "sm": 4,
@@ -248,6 +283,14 @@
         },
         "currentYearDays": {
           "type": "checkbox",
+          "confirm": {
+            "condition": "!data.currentYearDays",
+            "title": "Delete data?",
+            "text": "Period option off hint",
+            "ok": "Switch off",
+            "cancel": "Cancel",
+            "type": "warning"
+          },
           "label": "Weekday",
           "xs": 12,
           "sm": 6,
@@ -257,6 +300,14 @@
         },
         "currentYearWeek": {
           "type": "checkbox",
+          "confirm": {
+            "condition": "!data.currentYearWeek",
+            "title": "Delete data?",
+            "text": "Period option off hint",
+            "ok": "Switch off",
+            "cancel": "Cancel",
+            "type": "warning"
+          },
           "label": "Weeks",
           "xs": 12,
           "sm": 6,
@@ -266,6 +317,14 @@
         },
         "currentYearMonth": {
           "type": "checkbox",
+          "confirm": {
+            "condition": "!data.currentYearMonth",
+            "title": "Delete data?",
+            "text": "Period option off hint",
+            "ok": "Switch off",
+            "cancel": "Cancel",
+            "type": "warning"
+          },
           "label": "Months",
           "xs": 12,
           "sm": 6,
@@ -275,6 +334,14 @@
         },
         "currentYearQuarter": {
           "type": "checkbox",
+          "confirm": {
+            "condition": "!data.currentYearQuarter",
+            "title": "Delete data?",
+            "text": "Period option off hint",
+            "ok": "Switch off",
+            "cancel": "Cancel",
+            "type": "warning"
+          },
           "label": "Quarters",
           "xs": 12,
           "sm": 6,
@@ -284,6 +351,14 @@
         },
         "currentYearPrevious": {
           "type": "checkbox",
+          "confirm": {
+            "condition": "!data.currentYearPrevious",
+            "title": "Delete data?",
+            "text": "Period option off hint",
+            "ok": "Switch off",
+            "cancel": "Cancel",
+            "type": "warning"
+          },
           "label": "Previous period",
           "xs": 12,
           "sm": 6,

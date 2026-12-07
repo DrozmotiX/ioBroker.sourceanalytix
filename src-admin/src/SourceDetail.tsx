@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
     Alert,
     Box,
@@ -6,6 +6,10 @@ import {
     Checkbox,
     Chip,
     Collapse,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
     Divider,
     FormControlLabel,
     MenuItem,
@@ -32,11 +36,15 @@ import {
 
 import {
     ago,
+    errorText,
     money,
     nf,
+    parseNum,
     send,
     sourceIcon,
     statusText,
+    startFields,
+    startValueErrors,
     t,
     type Api,
     type Overview,
@@ -66,6 +74,16 @@ const periods: [string, boolean][] = [
     ['04_previousQuarter', true],
     ['05_currentYear', false],
     ['05_previousYear', true],
+];
+
+// Settings that are entered as text and stored as numbers
+const numericSettings = [
+    'threshold',
+    'decimalsQuantity',
+    'decimalsCosts',
+    'maxPowerGap',
+    'pulsesPerUnit',
+    ...startFields,
 ];
 
 const settingFlags = [
@@ -147,21 +165,120 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
     const [dialog, setDialog] = useState<DialogType | null>(null);
     const [expert, setExpert] = useState(false);
     const [settings, setSettings] = useState<Record<string, any>>(() => ({ ...source.settings }));
+    // The adapter writes the settings itself (start values at midnight, offsets). Take them over when
+    // nothing is edited; keep the input and say so otherwise, instead of rebuilding the page (#1312)
+    const [outdated, setOutdated] = useState(false);
+    const loadedSettings = useRef(JSON.stringify(source.settings));
     const [errors, setErrors] = useState<Record<string, any>>({});
     const [busy, setBusy] = useState(false);
     const changed = useMemo(
         () => Object.keys(settings).some(key => settings[key] !== source.settings[key]),
         [settings, source.settings],
     );
+    useEffect(() => {
+        const next = JSON.stringify(source.settings);
+        if (next === loadedSettings.current) {
+            return;
+        }
+        const before = JSON.parse(loadedSettings.current) as Record<string, any>;
+        loadedSettings.current = next;
+        const edited = Object.keys(settings).some(key => settings[key] !== before[key]);
+        if (edited) {
+            setOutdated(true);
+        } else {
+            setSettings({ ...source.settings });
+        }
+    }, [source.settings]);
     const ownProblems: Problem[] = overview.problems.filter(problem => problem.source === source.id);
     const prices = overview.priceDefinitions;
     const set = (key: string, value: unknown): void => setSettings({ ...settings, [key]: value });
+    const isChanged = (key: string): boolean => settings[key] !== source.settings[key];
+    const sourceUnit = source.sourceUnit || source.unit || '';
+    const pulseSource = ['piece', 'piece/min'].includes(sourceUnit) && unit !== 'piece';
+    const powerSource = source.kind === 'power' && !settings.incrementValues;
+    // Start values are checked like in the wizard, only changed fields block saving
+    const startErrors = useMemo(() => {
+        const values: Record<string, string> = {};
+        for (const field of startFields) {
+            values[field] = settings[field] === undefined || settings[field] === null ? '' : String(settings[field]);
+        }
+        const all = startValueErrors(values, typeof source.cumulative === 'number' ? source.cumulative : null, unit);
+        return Object.fromEntries(Object.entries(all).filter(([field]) => isChanged(field)));
+    }, [settings, source.cumulative, unit]);
+    const numberError = (key: string): boolean =>
+        isChanged(key) && settings[key] !== '' && settings[key] !== null && settings[key] !== undefined
+            ? Number.isNaN(parseNum(settings[key]))
+            : false;
 
+    // Number fields and the technical ID are checked before saving instead of being dropped (#1312)
+    const fieldError = (key: string): string => {
+        if (!isChanged(key)) {
+            return '';
+        }
+        const value = settings[key];
+        if (key === 'outputId') {
+            return String(value ?? '').trim() ? '' : t('sa_errOutputIdEmpty');
+        }
+        if (value === '' || value === null || value === undefined) {
+            // Empty means the default; only the threshold needs a value
+            return key === 'threshold' ? t('sa_errRequired') : '';
+        }
+        const parsed = parseNum(value);
+        if (parsed === null || Number.isNaN(parsed)) {
+            return t('sa_errNumber');
+        }
+        if (
+            (key === 'decimalsQuantity' || key === 'decimalsCosts') &&
+            (!Number.isInteger(parsed) || parsed < -1 || parsed > 15)
+        ) {
+            return t('sa_errDecimals');
+        }
+        if ((key === 'threshold' || key === 'maxPowerGap' || key === 'pulsesPerUnit') && parsed < 0) {
+            return t('sa_errNegative');
+        }
+        return '';
+    };
+    const checkedFields = [
+        'threshold',
+        'decimalsQuantity',
+        'decimalsCosts',
+        'maxPowerGap',
+        'pulsesPerUnit',
+        'outputId',
+    ];
+    const invalidFields = checkedFields.filter(key => !!fieldError(key));
+
+    // Changes that delete or replace data ask first (#1311)
+    const [confirmLosses, setConfirmLosses] = useState<string[] | null>(null);
+    const dataLosses = (): string[] => {
+        const losses: string[] = [];
+        for (const flag of ['consumption', 'costs', 'meter_values']) {
+            if (source.settings[flag] !== false && settings[flag] === false) {
+                losses.push(t(`sa_loss_${flag}`));
+            }
+        }
+        if (settings.selectedPrice !== source.settings.selectedPrice) {
+            const before = prices.find(price => price.cat === source.settings.selectedPrice);
+            const after = prices.find(price => price.cat === settings.selectedPrice);
+            if (before && after && before.costType !== after.costType) {
+                losses.push(t(`sa_loss_costType_${before.costType}`));
+            }
+        }
+        return losses;
+    };
     const apply = async (): Promise<void> => {
+        setConfirmLosses(null);
         const update: Record<string, any> = {};
         for (const key of Object.keys(settings)) {
             if (settings[key] !== source.settings[key]) {
-                update[key] = settings[key];
+                const value = settings[key];
+                if (numericSettings.includes(key) && typeof value === 'string') {
+                    // Numbers are stored as numbers, an empty field removes the value
+                    const parsed = parseNum(value);
+                    update[key] = parsed === null ? '' : parsed;
+                } else {
+                    update[key] = value;
+                }
             }
         }
         setBusy(true);
@@ -172,19 +289,34 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
             return;
         }
         setErrors({});
+        setOutdated(false);
         props.onChanged(t('sa_settingsApplied'));
     };
 
-    const toggleEnabled = async (): Promise<void> => {
-        const result = await send(api, 'setSourceEnabled', { source: source.id, enabled: !source.enabled });
-        if (!result.error) {
-            props.onChanged(source.enabled ? t('sa_deactivated', source.name) : t('sa_activated', source.name));
+    const requestApply = (): void => {
+        const losses = dataLosses();
+        if (losses.length) {
+            setConfirmLosses(losses);
+        } else {
+            void apply();
         }
     };
 
+    // Errors of the adapter are shown, not reported as success (#1312)
+    const toggleEnabled = async (): Promise<void> => {
+        const result = await send(api, 'setSourceEnabled', { source: source.id, enabled: !source.enabled });
+        props.onChanged(
+            result.error
+                ? errorText(result)
+                : source.enabled
+                  ? t('sa_deactivated', source.name)
+                  : t('sa_activated', source.name),
+        );
+    };
+
     const recoverPeriods = async (): Promise<void> => {
-        const result = await send<{ recovered?: number }>(api, 'recoverPeriods', {});
-        props.onChanged(t('sa_recovered', result.recovered ?? 0));
+        const result = await send(api, 'recoverPeriods', { source: source.id });
+        props.onChanged(result.error ? errorText(result) : t('sa_recovered', source.name));
     };
 
     return (
@@ -400,6 +532,79 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                                     label={t(`sa_flag_${flag}`)}
                                 />
                             ))}
+                            {powerSource ? (
+                                <FormControlLabel
+                                    control={
+                                        <Checkbox
+                                            checked={!!settings.averagePowerValues}
+                                            onChange={e => set('averagePowerValues', e.target.checked)}
+                                        />
+                                    }
+                                    label={t('sa_flag_averagePowerValues')}
+                                />
+                            ) : null}
+                        </Box>
+                        {powerSource || pulseSource ? (
+                            <Box
+                                sx={{
+                                    display: 'grid',
+                                    gap: 2,
+                                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                                    mt: 1,
+                                }}
+                            >
+                                {powerSource ? (
+                                    <TextField
+                                        label={t('sa_maxPowerGap')}
+                                        value={settings.maxPowerGap ?? ''}
+                                        error={numberError('maxPowerGap')}
+                                        helperText={
+                                            numberError('maxPowerGap') ? t('sa_errNumber') : t('sa_maxPowerGapHelp')
+                                        }
+                                        onChange={e => set('maxPowerGap', e.target.value)}
+                                        slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                                    />
+                                ) : null}
+                                {pulseSource ? (
+                                    <TextField
+                                        label={t('sa_pulsesPerUnit', unit)}
+                                        value={settings.pulsesPerUnit ?? ''}
+                                        error={numberError('pulsesPerUnit')}
+                                        helperText={
+                                            numberError('pulsesPerUnit') ? t('sa_errNumber') : t('sa_pulsesPerUnitHelp')
+                                        }
+                                        onChange={e => set('pulsesPerUnit', e.target.value)}
+                                        slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                                    />
+                                ) : null}
+                            </Box>
+                        ) : null}
+                        <SectionTitle>{t('sa_startValues')}</SectionTitle>
+                        <Typography
+                            variant="body2"
+                            color="text.secondary"
+                            sx={{ mb: 1 }}
+                        >
+                            {t('sa_startValuesDetail', unit)}
+                        </Typography>
+                        <Box
+                            sx={{
+                                display: 'grid',
+                                gap: 2,
+                                gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                            }}
+                        >
+                            {startFields.map(field => (
+                                <TextField
+                                    key={field}
+                                    label={t(`sa_period_${field}`)}
+                                    value={settings[field] ?? ''}
+                                    error={!!startErrors[field] || !!errors[field]}
+                                    helperText={startErrors[field] || (errors[field] ? t('sa_settingsInvalid') : '')}
+                                    onChange={e => set(field, e.target.value)}
+                                    slotProps={{ htmlInput: { inputMode: 'decimal' }, input: { endAdornment: unit } }}
+                                />
+                            ))}
                         </Box>
                         <Button
                             size="small"
@@ -419,20 +624,74 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                                 <TextField
                                     label={t('sa_threshold', unit)}
                                     value={settings.threshold ?? 1}
+                                    error={!!fieldError('threshold')}
+                                    helperText={fieldError('threshold')}
                                     onChange={e => set('threshold', e.target.value)}
                                 />
                                 <TextField
                                     label={t('sa_decimalsQuantity')}
                                     value={settings.decimalsQuantity ?? ''}
+                                    error={!!fieldError('decimalsQuantity')}
+                                    helperText={fieldError('decimalsQuantity')}
                                     onChange={e => set('decimalsQuantity', e.target.value)}
                                 />
                                 <TextField
                                     label={t('sa_decimalsCosts')}
                                     value={settings.decimalsCosts ?? ''}
+                                    error={!!fieldError('decimalsCosts')}
+                                    helperText={fieldError('decimalsCosts')}
                                     onChange={e => set('decimalsCosts', e.target.value)}
                                 />
+                                <TextField
+                                    label={t('sa_outputId')}
+                                    value={settings.outputId ?? source.outputId}
+                                    error={!!errors.outputId || !!fieldError('outputId')}
+                                    helperText={
+                                        errors.outputId === 'used'
+                                            ? t('sa_errOutputIdUsed')
+                                            : errors.outputId
+                                              ? t('sa_errOutputId')
+                                              : fieldError('outputId')
+                                                ? fieldError('outputId')
+                                                : isChanged('outputId')
+                                                  ? t('sa_outputIdChangeHint')
+                                                  : ''
+                                    }
+                                    onChange={e => set('outputId', e.target.value.trim())}
+                                />
                             </Box>
+                            {source.kind !== 'power' || settings.incrementValues ? (
+                                <FormControlLabel
+                                    control={
+                                        <Checkbox
+                                            checked={!!settings.incrementValues}
+                                            onChange={e => set('incrementValues', e.target.checked)}
+                                        />
+                                    }
+                                    label={t('sa_flag_incrementValues')}
+                                />
+                            ) : null}
                         </Collapse>
+                        {outdated ? (
+                            <Alert
+                                severity="warning"
+                                sx={{ mt: 2 }}
+                                action={
+                                    <Button
+                                        color="inherit"
+                                        size="small"
+                                        onClick={() => {
+                                            setSettings({ ...source.settings });
+                                            setOutdated(false);
+                                        }}
+                                    >
+                                        {t('sa_discardInput')}
+                                    </Button>
+                                }
+                            >
+                                {t('sa_settingsChangedMeanwhile')}
+                            </Alert>
+                        ) : null}
                         {Object.keys(errors).length ? (
                             <Alert
                                 severity="error"
@@ -453,8 +712,14 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                             <Button
                                 variant="contained"
                                 startIcon={<Bolt />}
-                                disabled={!alive || !changed || busy}
-                                onClick={() => void apply()}
+                                disabled={
+                                    !alive ||
+                                    !changed ||
+                                    busy ||
+                                    Object.keys(startErrors).length > 0 ||
+                                    invalidFields.length > 0
+                                }
+                                onClick={requestApply}
                             >
                                 {t('sa_apply')}
                             </Button>
@@ -496,7 +761,7 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                         title={t('sa_actionRecover')}
                         text={t('sa_actionRecoverText')}
                         button={t('sa_actionRecoverButton')}
-                        disabled={!alive}
+                        disabled={!alive || !source.active}
                         onClick={() => void recoverPeriods()}
                     />
                     <Divider />
@@ -529,6 +794,32 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                     />
                 </Card>
             </Box>
+            <Dialog
+                open={!!confirmLosses}
+                onClose={() => setConfirmLosses(null)}
+            >
+                <DialogTitle>{t('sa_confirmLossTitle')}</DialogTitle>
+                <DialogContent>
+                    <Typography sx={{ mb: 1 }}>{t('sa_confirmLossText')}</Typography>
+                    <ul style={{ margin: 0, paddingLeft: 20 }}>
+                        {(confirmLosses || []).map(loss => (
+                            <li key={loss}>
+                                <Typography variant="body2">{loss}</Typography>
+                            </li>
+                        ))}
+                    </ul>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setConfirmLosses(null)}>{t('sa_cancel')}</Button>
+                    <Button
+                        variant="contained"
+                        color="error"
+                        onClick={() => void apply()}
+                    >
+                        {t('sa_confirmLossButton')}
+                    </Button>
+                </DialogActions>
+            </Dialog>
             {dialog ? (
                 <ActionDialog
                     type={dialog}
