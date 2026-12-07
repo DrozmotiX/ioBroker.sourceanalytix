@@ -1,3 +1,5 @@
+<img src="admin/sourceanalytix.png" alt="SourceAnalytix logo" width="120" align="right">
+
 # SourceAnalytix
 
 [![NPM version](https://img.shields.io/npm/v/iobroker.sourceanalytix.svg)](https://www.npmjs.com/package/iobroker.sourceanalytix)
@@ -7,89 +9,42 @@
 [![Translation status](https://weblate.iobroker.net/widgets/adapters/-/sourceanalytix/svg-badge.svg)](https://weblate.iobroker.net/engage/adapters/?utm_source=widget)
 [![Test and Release](https://github.com/DrozmotiX/ioBroker.sourceanalytix/actions/workflows/test-and-release.yml/badge.svg)](https://github.com/DrozmotiX/ioBroker.sourceanalytix/actions/workflows/test-and-release.yml)
 
-**SourceAnalytix shows you what your home consumes, produces and costs** – per day, week, month, quarter and year, for electricity, gas, water, heat or anything else you can measure in ioBroker.
+**SourceAnalytix shows you what your home consumes, produces and costs** – per day, week, month, quarter and year, for electricity, gas, water, heat or anything else you can measure in ioBroker. No scripts needed.
+
+📖 **Documentation:** [English](https://drozmotix.github.io/adapter/sourceanalytix/) · [Deutsch](https://drozmotix.github.io/de/adapter/sourceanalytix/)
 
 ![Overview of all sources](admin/readmeDocu/overview.png)
 
 > This adapter uses Sentry libraries to automatically report exceptions and code errors to the developers. See [What is Sentry.io](#what-is-sentryio-and-what-is-reported-to-the-servers-of-that-company) for details and how to switch it off.
 
-## What does the adapter do?
+## Why SourceAnalytix?
 
-Most devices only tell you a meter reading (for example `48213 kWh` from a smart meter or a Shelly) or the current power (for example `850 W`). That number alone does not answer the questions you actually have: *How much did I use today? What did last month cost? Is this year better than last year? How much did my PV system earn?*
+Most devices only report a meter reading (`48213 kWh`) or the current power (`850 W`). SourceAnalytix turns that into answers: *How much did I use today? What did last month cost? Is this year better than last year? What did my PV system earn?*
 
-SourceAnalytix answers them. You pick a datapoint and a price, and the adapter keeps a complete statistic for it, automatically and without scripts:
-
-| You have | SourceAnalytix gives you |
+| You have | You get |
 | --- | --- |
-| a meter reading in kWh, m³, l, kg, … | consumption and costs for today, this week, month, quarter and year, plus yesterday, last week, last month, … |
-| a power value in W or kW | the energy calculated from it, as if you had a meter |
-| a pulse counter (S0, ESPHome `pulses/min`) | consumption in the unit of your price, e.g. 1000 pulses = 1 kWh |
-| a PV or feed-in meter | delivery and earnings instead of consumption and costs |
-| any number of these | one folder per source below `sourceanalytix.0`, ready for VIS, Grafana, InfluxDB or scripts |
+| a meter reading (kWh, m³, l, kg, …) | consumption and costs per day, week, month, quarter and year, plus the previous periods |
+| a power value (W, kW) | the energy calculated from it, as if you had a meter |
+| a pulse counter (S0, ESPHome) | consumption in the unit of your price |
+| a PV or feed-in meter | delivery and earnings |
 
-**Example:** You add `shelly.0.em3.total` as "House" with your electricity price of 0.32 €/kWh. From now on `sourceanalytix.0.house` shows, among others, "today 7.8 kWh · 2.50 €", "this month 164.2 kWh · 52.54 €" and later "last month" and "last year" – updated with every new value and closed off at midnight.
+## Highlights
 
-## Features
-
-**Statistics**
-- Current and previous day, week, month, quarter and year for consumption, delivery, costs and earnings.
-- Optional values per weekday, calendar week, month and quarter, and an archive for every year.
-- All values of a source additionally in one JSON state, handy for tables in VIS.
-
-**Prices**
-- Fixed price, a new price from a chosen date (older costs stay as they were), a dynamic price from another datapoint (e.g. Tibber, Awattar) or a day/night tariff switched by a datapoint.
-- Optional monthly basic fee.
-- "Recalculate costs from date" when a price was entered too late.
-
-**Reliable counting**
-- SourceAnalytix keeps its own meter reading. It continues correctly when a device restarts at 0, a meter is replaced or a single value briefly drops.
-- Power sources: long outages are not extrapolated if you set a "maximum gap".
-- If ioBroker was off at midnight, the missed day, week or month change is caught up automatically.
-
-## The settings page
-
-Everything is set up in the instance settings of SourceAnalytix – no object editing, no JSON, no restart.
-
-**Overview** – all sources with their current values and status at a glance (screenshot above).
-
-**Add source** – a wizard guides you in seven steps: datapoint, type, unit, price, calculation, start values and name. It warns you, for example, when you pick a daily counter instead of the total counter.
-
-![Wizard to add a source](admin/readmeDocu/wizard.png)
-
-**Source detail** – values of all periods, all settings of the source and the actions to correct it.
+- 🖥️ **Settings page with wizard** – add a source in a few steps, see all sources and their status at a glance
+- 💶 **Prices that match your bill** – fixed, valid from a date, dynamic (Tibber, Awattar) or day/night tariff, basic fee, billing year, advance payment and yearly forecast
+- 🔧 **Corrections without scripts** – align the meter reading, meter swapped, switch datapoint, recalculate, export as CSV
+- 🛡️ **Reliable counting** – continues correctly after device resets, meter swaps and outages, catches up missed period changes
+- 🩺 **Problems tab and notifications** – finds missing units, silent sources or dropping meters, most fixed with one click
+- 🧮 **Sum groups and units** – add up several sources, gas and heating oil in kWh, units of the same kind are converted
+- 🌍 **11 languages**, results ready for VIS, Grafana, InfluxDB or scripts
 
 ![Source detail with values, settings and actions](admin/readmeDocu/detail.png)
 
-**Actions** – correct a source without scripts. Every action shows what will change before you confirm it:
-- "Align meter reading" – set the total to what your meter shows
-- "Meter swapped" – enter the end reading of the old and the start reading of the new meter
-- "Recalculate costs from date", "Recover periods", "Deactivate" and "Delete data"
+## Installation
 
-![Align meter reading with preview](admin/readmeDocu/align.png)
+Requires Admin 8.0.0+, js-controller 6.0.11+ and Node.js 22+. Install SourceAnalytix from the Adapters tab, create your prices and add your first source with "Add source".
 
-**Problems** – SourceAnalytix checks all sources and lists what needs attention, such as a missing unit, a source that stopped reporting or a meter that drops to 0. Most problems can be fixed with one click.
-
-![Problems tab](admin/readmeDocu/problems.png)
-
-In the object browser, the SourceAnalytix settings of a datapoint only switch it on or off, so you can still see there which datapoints are used.
-
-## Requirements and installation
-
-- Admin 8.0.0 or newer, js-controller 6.0.11 or newer and Node.js 22 or newer.
-- The current version is published in the **latest** (beta) repository: select the repository "Beta (latest)" in the ioBroker system settings and install SourceAnalytix from the Adapters tab. It moves to the stable repository after a test phase.
-- Then create your prices on the "Price definitions" tab and add your first source with "Add source" on the "Overview" tab.
-
-Step by step: [Installation](docs/en/01.erste-schritte/01.installation.md) and [your first meter](docs/en/01.erste-schritte/02.erster-zaehler.md).
-
-## Documentation
-
-The full documentation answers the questions users have asked in the forum and in issues. It is available in English and [German (Deutsch)](docs/de/README.md).
-
-- [Getting started](docs/en/01.erste-schritte/README.md): installation and your first meter
-- [How-to guides](docs/en/02.anleitungen/README.md): sources and units, corrections, prices, evaluation, maintenance
-- [Reference](docs/en/03.referenz/README.md): all settings, states and messages
-- [Troubleshooting](docs/en/04.fehlerbehebung/README.md): log messages and wrong values
-- [Background](docs/en/05.hintergrund/README.md): how the adapter calculates
+Step by step: [Getting started](https://drozmotix.github.io/adapter/sourceanalytix/erste-schritte/installation) · [Erste Schritte](https://drozmotix.github.io/de/adapter/sourceanalytix/erste-schritte/installation)
 
 Found a bug or missing a feature? Open a [GitHub issue](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues) with a debug log of the affected source.
 
@@ -107,6 +62,8 @@ The adapter's roots go back to work by pix in 2016:
 It was later improved by `@hadering` and published as
 [homematic_verbrauchszaehler](https://github.com/hdering/homematic_verbrauchszaehler).
 
+Thanks to `@softwarecrash` for many contributions (prices valid from a date, tariff switching, averaged power, statistics JSON, output IDs) and to `@cavernerg` for a thorough code review before 1.0.
+
 ## Support me
 If you like my work, please consider a personal donation.
 
@@ -120,6 +77,7 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
 -->
 ## Changelog
 ### **WORK IN PROGRESS**
+* Beta of SourceAnalytix 1.0: last test round before Stable. Please report problems on GitHub.
 * Monthly advance payment per source: shows what has been paid in the running (billing) year and whether a refund or an additional payment is coming ([#3](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/3)).
 * Sum groups: sources with the same "Sum group" name are added up under `groups.<name>` ([#60](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/60)).
 * Period states have readable, translated names (for example "Consumption · today"); energy states get the roles `value.energy.consumed` and `value.energy.produced` ([#1318](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1318)).
