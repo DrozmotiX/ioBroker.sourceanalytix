@@ -17,6 +17,7 @@ const sourceOverview = require('./lib/source-overview');
 const statisticsJson = require('./lib/statistics-json');
 const sourceChecks = require('./lib/source-checks');
 const groupSums = require('./lib/group-sums');
+const stateNames = require('./lib/state-names');
 const defaultUnitConfig = calculation.buildUnitConfig();
 
 // Sentry error reporting, disable when testing alpha source code locally!
@@ -3572,6 +3573,13 @@ class Sourceanalytix extends utils.Adapter {
 				unit: forceUnit ? forceUnit : stateDetails.useUnit,
 				def: 0,
 			};
+			// Readable, translated names and matching roles for the period states (#1318)
+			const unitDefinition = this.unitPriceDef && this.unitPriceDef.unitConfig ? this.unitPriceDef.unitConfig[stateDetails.useUnit] : undefined;
+			const describe = category => ({
+				...commonData,
+				name: (isCurrent && stateNames.getPeriodStateName(category, stateRoot)) || name,
+				role: stateNames.getStateRole(category, forceUnit ? undefined : unitDefinition && unitDefinition.category),
+			});
 
 			// Define if state should be created at root level
 			if (atDeviceRoot) {
@@ -3589,12 +3597,12 @@ class Sourceanalytix extends utils.Adapter {
 					switch (stateDetails.headCategory) {
 
 						case 'consumed':
-							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.consumed.${stateRoot}`, commonData);
+							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.consumed.${stateRoot}`, describe('consumed'));
 							await this.localDeleteState(`${stateDetails.deviceName}.${dateRoot}.delivered.${stateRoot}`);
 							break;
 
 						case 'delivered':
-							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.delivered.${stateRoot}`, commonData);
+							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.delivered.${stateRoot}`, describe('delivered'));
 							await this.localDeleteState(`${stateDetails.deviceName}.${dateRoot}.consumed.${stateRoot}`);
 							break;
 
@@ -3617,7 +3625,7 @@ class Sourceanalytix extends utils.Adapter {
 
 					// Do not create StateRoot values
 					if (!basicStates.includes(stateRoot)) {
-						await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.meterReadings.${stateRoot}`, commonData);
+						await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.meterReadings.${stateRoot}`, describe('meterReadings'));
 					}
 
 				} else if (deleteState || !stateDetails.meter_values) {
@@ -3637,13 +3645,13 @@ class Sourceanalytix extends utils.Adapter {
 
 						case 'costs':
 							// await this.ChannelCreate(device, head_category, head_category);
-							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.costs.${stateRoot}`, commonData);
+							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.costs.${stateRoot}`, describe('costs'));
 							await this.localDeleteState(`${stateDetails.deviceName}.${dateRoot}.earnings.${stateRoot}`);
 							break;
 
 						case 'earnings':
 							// await this.ChannelCreate(device, head_category, head_category);
-							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.earnings.${stateRoot}`, commonData);
+							await this.localSetObject(`${stateDetails.deviceName}.${dateRoot}.earnings.${stateRoot}`, describe('earnings'));
 							await this.localDeleteState(`${stateDetails.deviceName}.${dateRoot}.costs.${stateRoot}`);
 							break;
 
@@ -3695,6 +3703,9 @@ class Sourceanalytix extends utils.Adapter {
 				name: commonData.name,
 				unit: commonData.unit,
 				type: 'number',
+				role: commonData.role || 'value',
+				read: true,
+				write: false,
 				def : 0
 			},
 			native: {},
