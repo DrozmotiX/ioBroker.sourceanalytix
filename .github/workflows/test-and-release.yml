@@ -89,15 +89,22 @@ jobs:
           # install-command: 'npm install'
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-          # When using Sentry for error reporting, Sentry can be informed about new releases
-          # To enable create a API-Token in Sentry (User settings, API keys)
-          # Enter this token as a GitHub secret (with name SENTRY_AUTH_TOKEN) in the repository options
-          # Then uncomment and customize the following block:
-          sentry: true
-          sentry-token: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          sentry-project: "iobroker-sourceanalytix"
-          sentry-version-prefix: "iobroker.sourceanalytix"
-          # Commit association is disabled: sentry-cli 'releases set-commits --auto'
-          # aborts when the previous release's commit is missing from the shallow,
-          # squash-merged history. The release itself is still created and finalized.
-          sentry-github-integration: false
+          # Sentry runs in its own step below, so a timeout of sentry.iobroker.net
+          # does not mark the release as failed (repository checker E3032, #1321)
+          sentry: false
+
+      # Inform Sentry about the new release. Commit association is left out: sentry-cli
+      # 'releases set-commits --auto' aborts on the shallow, squash-merged history.
+      - name: Create Sentry release
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_URL: https://sentry.iobroker.net
+          SENTRY_ORG: iobroker
+          SENTRY_PROJECT: iobroker-sourceanalytix
+        run: |
+          npm i -g @sentry/cli@2.58.4
+          SENTRY_VERSION="iobroker.sourceanalytix@${GITHUB_REF_NAME#v}"
+          sentry-cli releases new "$SENTRY_VERSION"
+          sentry-cli releases finalize "$SENTRY_VERSION"
