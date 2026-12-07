@@ -123,6 +123,9 @@
                 { "label": "mm", "value": "mm" },
                 { "label": "nm", "value": "nm" },
                 { "label": "µm", "value": "µm" },
+                { "label": "h", "value": "h" },
+                { "label": "min", "value": "min" },
+                { "label": "s", "value": "s" },
                 { "label": "piece", "value": "piece" }
               ]
             },

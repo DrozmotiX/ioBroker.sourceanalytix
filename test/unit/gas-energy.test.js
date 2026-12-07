@@ -27,3 +27,20 @@ describe('gas and heating oil priced in kWh (#6, #935)', () => {
 		assert.deepEqual(diagnoseSourceConfig({custom: {selectedPrice: 'gas', energyPerUnit: 10.3}, unit: 'm³', pricesConfig, unitConfig: units}), []);
 	});
 });
+
+describe('running time in hours, minutes and seconds (#918)', () => {
+	const {resolveUnit} = require('../../lib/calculation');
+
+	it('recognises time units and their spellings', () => {
+		assert.equal(resolveUnit('h', units), 'h');
+		assert.equal(resolveUnit('Std', units), 'h');
+		assert.equal(resolveUnit('Minuten', units), 'min');
+		assert.equal(resolveUnit('s', units), 's');
+	});
+
+	it('converts between hours, minutes and seconds', () => {
+		assert.equal(Number(convertUnitValue(150, units.min, units.h).toFixed(9)), 2.5);
+		assert.equal(Number(convertUnitValue(2, units.h, units.s).toFixed(6)), 7200);
+		assert.equal(areUnitsCompatible(units.min, units.kWh), false);
+	});
+});
