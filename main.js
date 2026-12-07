@@ -26,7 +26,7 @@ const basicStates = ['01_currentDay', '02_currentWeek', '03_currentMonth', '04_c
 const basicPreviousStates = ['01_previousDay', '02_previousWeek', '03_previousMonth', '04_previousQuarter', '05_previousYear'];
 const weekdays = JSON.parse('["07_Sunday","01_Monday","02_Tuesday","03_Wednesday","04_Thursday","05_Friday","06_Saturday"]');
 const months = JSON.parse('["01_January","02_February","03_March","04_April","05_May","06_June","07_July","08_August","09_September","10_October","11_November","12_December"]');
-const stateDeletion = true, previousCalculationRounded = {};
+const previousCalculationRounded = {};
 const recoverPeriodsState = 'info.recoverPeriods';
 const costRecalculationState = 'info.costRecalculation';
 const storeSettings = {};
@@ -78,8 +78,6 @@ class Sourceanalytix extends utils.Adapter {
 		this.priceControlStates = {}; // Writable local price state ID -> price definition category
 		this.priceHistories = {}; // Price definition category -> ordered price history
 		this.basicPriceHistories = {}; // Price definition category -> ordered monthly basic-price history
-		this.validStates = {}; // Array of all created states
-		this.visWidgetJson ={}; // Array containing all calculation values to use in vis widget
 		this.resetDayJob = null; // Midnight cron job
 		this.periodCheckInterval = null; // Hourly safety check for missed rollovers
 		this.rolloverRunning = false; // Guard against concurrent rollovers
@@ -2387,7 +2385,7 @@ class Sourceanalytix extends utils.Adapter {
 				for (const state of basicPreviousStates) {
 					await this.doLocalStateCreate(stateID, state, state, false, false, true);
 				}
-			} else if (stateDeletion) {
+			} else {
 				for (const state of basicPreviousStates) {
 					await this.doLocalStateCreate(stateID, state, state, false, true, true);
 				}
@@ -3471,7 +3469,6 @@ class Sourceanalytix extends utils.Adapter {
 	 * @param {object} commonData - common data content
 	 */
 	async localSetObject(stateName, commonData) {
-		this.validStates[stateName] = commonData;
 		// Ensure name and unit changes are propagated
 		await this.extendObjectIfChanged(stateName, {
 			type: 'state',
@@ -3491,11 +3488,9 @@ class Sourceanalytix extends utils.Adapter {
 	 */
 	async localDeleteState(stateName) {
 		try {
-			if (stateDeletion) {
-				const obj = await this.getObjectAsync(stateName);
-				if (obj) {
-					await this.delObjectAsync(stateName);
-				}
+			const obj = await this.getObjectAsync(stateName);
+			if (obj) {
+				await this.delObjectAsync(stateName);
 			}
 		} catch {
 			// do nothing
@@ -3753,7 +3748,6 @@ class Sourceanalytix extends utils.Adapter {
 			this.log.debug(`[calculationHandler] ${stateID} set cumulated value ${reading}`);
 			// Update current value to memory
 			activeState.calcValues.cumulativeValue = reading;
-			// this.visWidgetJson[stateID].cumulativeValue = reading;
 			this.log.debug(`[calculationHandler] ActiveStatesArray ${JSON.stringify(activeState)})`);
 
 			// Write current reading at device root
@@ -3780,9 +3774,6 @@ class Sourceanalytix extends utils.Adapter {
 
 			// 	}
 
-			//TODO 0.5: Implement periods
-			// temporary set to Zero, this value will be used later to handle period calculations
-			const reading_start = 0; //obj_cust.start_meassure;
 			const parsedUnitPrice = this.parsePriceValue(statePrices.unitPrice);
 			const unitPrice = parsedUnitPrice === null ? 0 : parsedUnitPrice;
 			if (stateDetails.costs && parsedUnitPrice === null) {
@@ -3854,16 +3845,16 @@ class Sourceanalytix extends utils.Adapter {
 				year: this.getNumberOrDefault(calcValues.start_year, reading),
 			};
 			const calculations = {
-				consumedDay: ((reading - startValues.day) - reading_start),
-				consumedWeek: ((reading - startValues.week) - reading_start),
-				consumedMonth: ((reading - startValues.month) - reading_start),
-				consumedQuarter: ((reading - startValues.quarter) - reading_start),
-				consumedYear: ((reading - startValues.year) - reading_start),
-				priceDay: unitPrice * ((reading - startValues.day) - reading_start),
-				priceWeek: unitPrice * ((reading - startValues.week) - reading_start),
-				priceMonth: unitPrice * ((reading - startValues.month) - reading_start),
-				priceQuarter: unitPrice * ((reading - startValues.quarter) - reading_start),
-				priceYear: unitPrice * ((reading - startValues.year) - reading_start),
+				consumedDay: (reading - startValues.day),
+				consumedWeek: (reading - startValues.week),
+				consumedMonth: (reading - startValues.month),
+				consumedQuarter: (reading - startValues.quarter),
+				consumedYear: (reading - startValues.year),
+				priceDay: unitPrice * (reading - startValues.day),
+				priceWeek: unitPrice * (reading - startValues.week),
+				priceMonth: unitPrice * (reading - startValues.month),
+				priceQuarter: unitPrice * (reading - startValues.quarter),
+				priceYear: unitPrice * (reading - startValues.year),
 			};
 
 			this.log.debug(`[calculationHandler] Result of calculation: ${JSON.stringify(calculations)}`);
@@ -3892,7 +3883,6 @@ class Sourceanalytix extends utils.Adapter {
 			}
 			if (stateDetails.costs) Object.assign(calculationRounded, await this.addBasicPriceTotals(stateID, variableCosts, date));
 
-			// this.visWidgetJson[stateID].date = calculationRounded;
 			this.log.debug(`[calculationHandler] Result of rounding: ${JSON.stringify(calculations)}`);
 
 			if (stateDetails.consumption) await this.writeConsumptionStates(stateID, calculationRounded, date);
@@ -3904,7 +3894,6 @@ class Sourceanalytix extends utils.Adapter {
 			}
 
 			// Store results of current calculation to memory
-			//ToDo 0.4.9 : Build JSON array for current values to have widget & information easy accessible in vis
 			previousCalculationRounded[stateID] = calculationRounded;
 
 			this.log.debug(`[calculationHandler] Meter Calculation executed consumed data for ${stateID} : ${JSON.stringify(calculationRounded)}`);
@@ -3915,19 +3904,6 @@ class Sourceanalytix extends utils.Adapter {
 		}
 
 	}
-
-	/**
-	 *	Initiate json array for vis widget
-	 *  @param {string} [stateID] - state id of source value
-	 */
-	// async buildVisWidgetJson(stateID){
-	// 	this.log.debug(`[buildVisWidgetJson] Start building VisWidgetJson for ${stateID}`);
-	// 	this.visWidgetJson[stateID] = {
-	// 		unit: this.activeStates[stateID].stateDetails.useUnit,
-	// 		currency: useCurrency
-	// 	};
-	// 	this.log.debug(`[buildVisWidgetJson] ${stateID} : ${JSON.stringify(this.visWidgetJson[stateID])}`);
-	// }
 
 	/**
 	 * Decimals to apply for a source. Active sources always contain an explicit setting.
@@ -4129,15 +4105,6 @@ class Sourceanalytix extends utils.Adapter {
 		Object.assign(actualDate, this.getPeriodSnapshot(today));
 
 		return previousDates;
-	}
-
-	/**
-	 * ISO week number with leading zero (01–53).
-	 * @param {Date} d - Current date (like initiated with new Date())
-	 * @returns {string} Two-digit ISO week number
-	 */
-	getWeekNumber(d) {
-		return calculation.getIsoWeek(d).week;
 	}
 
 	/**

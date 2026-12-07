@@ -550,7 +550,6 @@ describe('output object writes', () => {
 
 	it('does not rewrite an output object whose content is unchanged', async () => {
 		const harness = createAdapterHarness();
-		harness.adapter.validStates = {};
 		const writes = countObjectWrites(harness);
 		const commonData = {name: '01_currentDay', type: 'number', unit: 'kWh', def: 0};
 
@@ -565,7 +564,6 @@ describe('output object writes', () => {
 
 	it('still writes an output object when its name or unit changes', async () => {
 		const harness = createAdapterHarness();
-		harness.adapter.validStates = {};
 		const writes = countObjectWrites(harness);
 		const commonData = {name: '01_currentDay', type: 'number', unit: 'kWh', def: 0};
 
