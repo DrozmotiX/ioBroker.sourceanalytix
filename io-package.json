@@ -276,5 +276,70 @@
     "store_quarters": false
   },
   "objects": [],
-  "instanceObjects": []
+  "instanceObjects": [],
+  "notifications": [
+    {
+      "scope": "sourceanalytix",
+      "name": {
+        "en": "SourceAnalytix",
+        "de": "SourceAnalytix",
+        "ru": "SourceAnalytix",
+        "pt": "SourceAnalytix",
+        "nl": "SourceAnalytix",
+        "fr": "SourceAnalytix",
+        "it": "SourceAnalytix",
+        "es": "SourceAnalytix",
+        "pl": "SourceAnalytix",
+        "uk": "SourceAnalytix",
+        "zh-cn": "SourceAnalytix"
+      },
+      "description": {
+        "en": "Problems of the consumption and cost calculation",
+        "de": "Probleme bei der Verbrauchs- und Kostenberechnung",
+        "ru": "Проблемы расчёта потребления и затрат",
+        "pt": "Problemas no cálculo de consumo e custos",
+        "nl": "Problemen bij de verbruiks- en kostenberekening",
+        "fr": "Problèmes du calcul de la consommation et des coûts",
+        "it": "Problemi nel calcolo di consumi e costi",
+        "es": "Problemas en el cálculo de consumo y costes",
+        "pl": "Problemy z obliczaniem zużycia i kosztów",
+        "uk": "Проблеми розрахунку споживання та витрат",
+        "zh-cn": "用量和费用计算问题"
+      },
+      "categories": [
+        {
+          "category": "sourceProblem",
+          "name": {
+            "en": "Source problem",
+            "de": "Problem einer Quelle",
+            "ru": "Проблема источника",
+            "pt": "Problema de uma fonte",
+            "nl": "Probleem van een bron",
+            "fr": "Problème d'une source",
+            "it": "Problema di una sorgente",
+            "es": "Problema de una fuente",
+            "pl": "Problem źródła",
+            "uk": "Проблема джерела",
+            "zh-cn": "数据源问题"
+          },
+          "severity": "alert",
+          "description": {
+            "en": "A source has a new problem, for example its datapoint no longer exists or a period rollover was missed. Details are on the problems tab of the SourceAnalytix settings.",
+            "de": "Eine Quelle hat ein neues Problem, zum Beispiel gibt es ihren Datenpunkt nicht mehr oder ein Periodenwechsel wurde verpasst. Details stehen im Reiter „Probleme“ der SourceAnalytix-Einstellungen.",
+            "ru": "У источника новая проблема, например его точка данных больше не существует или пропущена смена периода. Подробности на вкладке «Проблемы» в настройках SourceAnalytix.",
+            "pt": "Uma fonte tem um novo problema, por exemplo o seu ponto de dados já não existe ou uma mudança de período foi perdida. Os detalhes estão no separador «Problemas» das definições do SourceAnalytix.",
+            "nl": "Een bron heeft een nieuw probleem, bijvoorbeeld het datapunt bestaat niet meer of een periodewissel is gemist. Details staan op het tabblad \"Problemen\" van de SourceAnalytix-instellingen.",
+            "fr": "Une source a un nouveau problème, par exemple son point de données n'existe plus ou un changement de période a été manqué. Les détails se trouvent dans l'onglet « Problèmes » des paramètres SourceAnalytix.",
+            "it": "Una sorgente ha un nuovo problema, ad esempio il suo datapoint non esiste più o un cambio di periodo è stato mancato. I dettagli sono nella scheda «Problemi» delle impostazioni di SourceAnalytix.",
+            "es": "Una fuente tiene un problema nuevo, por ejemplo su punto de datos ya no existe o se perdió un cambio de periodo. Los detalles están en la pestaña «Problemas» de los ajustes de SourceAnalytix.",
+            "pl": "Źródło ma nowy problem, na przykład jego punkt danych już nie istnieje lub pominięto zmianę okresu. Szczegóły są w zakładce „Problemy” ustawień SourceAnalytix.",
+            "uk": "Джерело має нову проблему, наприклад його точка даних більше не існує або пропущено зміну періоду. Подробиці на вкладці «Проблеми» в налаштуваннях SourceAnalytix.",
+            "zh-cn": "某个数据源出现新问题，例如其数据点已不存在或错过了周期切换。详情见 SourceAnalytix 设置中的“问题”选项卡。"
+          },
+          "regex": [],
+          "limit": 10
+        }
+      ]
+    }
+  ]
 }

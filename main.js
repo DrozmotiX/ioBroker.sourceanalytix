@@ -85,6 +85,7 @@ class Sourceanalytix extends utils.Adapter {
 		this.groupSumTimer = null; // Debounces the sums of source groups (#60)
 		this.groupObjects = new Set(); // Group states that already have an object
 		this.groupNames = null; // Group IDs of the last run, null before the first one
+		this.knownProblems = null; // Problem IDs of the last check, for notifications (#1317)
 		this.migratingStates = new Set();
 		this.stateBuildQueues = new Map(); // Source state ID -> tail of its serialized configuration builds
 		this.customConfigBackfills = new Map();
@@ -190,6 +191,7 @@ class Sourceanalytix extends utils.Adapter {
 
 			// Provide the manual rollover button before the scheduler is started
 			await this.ensureRecoverPeriodsState();
+			await this.checkSourceProblems();
 
 			// Start Daily reset function by cron job
 			await this.resetStartValues();
@@ -3336,6 +3338,7 @@ class Sourceanalytix extends utils.Adapter {
 			this.periodCheckInterval = this.setInterval(async () => {
 				try {
 					await this.runPeriodRollovers('safety check');
+					await this.checkSourceProblems();
 				} catch (error) {
 					this.errorHandling(`[periodCheck]`, error);
 					this.calcBlock = false;
@@ -3505,6 +3508,57 @@ class Sourceanalytix extends utils.Adapter {
 			native: {},
 		});
 		this.subscribeStates(recoverPeriodsState);
+		// Problems of all sources for VIS, scripts and push messages (#1317)
+		await this.extendObjectIfChanged('info.problems', {
+			type: 'state',
+			common: {name: 'Problems of the sources', type: 'string', role: 'json', read: true, write: false, def: '[]'},
+			native: {},
+		});
+		await this.extendObjectIfChanged('info.problemCount', {
+			type: 'state',
+			common: {name: 'Number of problems', type: 'number', role: 'value', read: true, write: false, def: 0},
+			native: {},
+		});
+	}
+
+	/**
+	 * Check all sources and write the problems to the info states (#1317).
+	 */
+	async checkSourceProblems() {
+		try {
+			const sources = await this.buildSourceSummaries();
+			const {problems} = sourceOverview.buildProblems(sources, Date.now());
+			await this.writeProblemStates(problems);
+		} catch (error) {
+			this.errorHandling('[checkSourceProblems]', error);
+		}
+	}
+
+	/**
+	 * Write info.problems and info.problemCount, and send an ioBroker notification for each
+	 * error that was not there at the last check (#1317).
+	 * @param {Array<{id: string, source: string, name: string, code: string, severity: string}>} problems - Result of buildProblems
+	 */
+	async writeProblemStates(problems) {
+		const summary = sourceOverview.summarizeProblems(problems);
+		if (!this.knownProblems) {
+			const stored = await this.getStateAsync('info.problems');
+			let previous = [];
+			try {
+				previous = stored && typeof stored.val === 'string' ? JSON.parse(stored.val) : [];
+			} catch {
+				previous = [];
+			}
+			this.knownProblems = new Set(Array.isArray(previous) ? previous.map(problem => problem && problem.id) : []);
+		}
+		const newErrors = sourceOverview.getNewErrors(summary, this.knownProblems);
+		this.knownProblems = new Set(summary.map(problem => problem.id));
+		await this.setStateChangedAsync('info.problems', {val: JSON.stringify(summary), ack: true});
+		await this.setStateChangedAsync('info.problemCount', {val: summary.length, ack: true});
+		if (newErrors.length && typeof this.registerNotification === 'function') {
+			const message = newErrors.map(problem => `${problem.name}: ${problem.text}`).join('\n');
+			await this.registerNotification('sourceanalytix', 'sourceProblem', message);
+		}
 	}
 
 	/**
@@ -5095,6 +5149,11 @@ class Sourceanalytix extends utils.Adapter {
 		const sources = await this.buildSourceSummaries();
 		const {problems, passed} = sourceOverview.buildProblems(sources, Date.now());
 		for (const source of sources) source.status = sourceOverview.getSourceStatus(source, problems);
+		try {
+			await this.writeProblemStates(problems);
+		} catch (error) {
+			this.errorHandling('[getSourcesOverview] problem states', error);
+		}
 		return {
 			ok: true,
 			sources,
