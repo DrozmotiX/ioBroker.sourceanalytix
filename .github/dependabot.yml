@@ -37,6 +37,24 @@ updates:
           - "version-update:semver-major"
     versioning-strategy: increase
 
+  # VIS-2 widgets: bundled into widgets/sourceanalytix like the settings page.
+  # After an update run npm run build:widgets and commit widgets/sourceanalytix.
+  - package-ecosystem: npm
+    directory: "/src-widgets"
+    schedule:
+      interval: cron
+      cronjob: "57 3 11 * *"
+      timezone: Europe/Berlin
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+    versioning-strategy: increase
+
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

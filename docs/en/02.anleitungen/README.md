@@ -32,6 +32,7 @@ Task-based guides: set up sources, correct meter readings, enter prices, evaluat
 - [How do I evaluate values across several years without adjusting everything every year?](04.werte-auswerten.md#evaluate-across-years-adjusting-everything)
 - [Which datapoints do I use for Grafana/InfluxDB?](04.werte-auswerten.md#datapoints-use-grafana-influxdb)
 - [How do I visualize the values in VIS, Flot, HabPanel and the history?](04.werte-auswerten.md#visualise-values-vis-flot-habpanel)
+- [Which ready-made widgets are there for VIS-2?](04.werte-auswerten.md#vis-2-widgets)
 - [How do I read SourceAnalytix values in a script?](04.werte-auswerten.md#read-sourceanalytix-values-script)
 
 ## [Operation and maintenance](05.betrieb-und-wartung.md)

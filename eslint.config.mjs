@@ -11,6 +11,8 @@ export default [
 			"admin/admin.d.ts",
 			"admin/custom/",
 			"src-admin/",
+			"src-widgets/",
+			"widgets/",
 			"**/adapter-config.d.ts",
 		],
 	},

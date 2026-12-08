@@ -1,0 +1,47 @@
+name: Check widget bundle
+
+# widgets/sourceanalytix is built from src-widgets and committed. This check fails when the
+# committed bundle does not match the sources. The release script rebuilds
+# it before every release commit; Dependabot updates of src-widgets are skipped here.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src-widgets/**"
+      - "widgets/sourceanalytix/**"
+  pull_request:
+    paths:
+      - "src-widgets/**"
+      - "widgets/sourceanalytix/**"
+
+permissions:
+  contents: read
+
+jobs:
+  check-widget-bundle:
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.x'
+      # ESLint and its ioBroker config come from the root package
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix src-widgets ci
+      - name: Type check and lint the widgets
+        working-directory: src-widgets
+        run: |
+          npx tsc --noEmit -p .
+          npm run lint -- src
+      - name: Build the widgets
+        run: npm --prefix src-widgets run build
+      - name: Compare with the committed bundle
+        run: |
+          if ! git diff --exit-code --stat -- widgets/sourceanalytix || [ -n "$(git status --porcelain -- widgets/sourceanalytix)" ]; then
+            echo "::error::widgets/sourceanalytix is out of date. Run npm run build:widgets and commit widgets/sourceanalytix."
+            exit 1
+          fi
