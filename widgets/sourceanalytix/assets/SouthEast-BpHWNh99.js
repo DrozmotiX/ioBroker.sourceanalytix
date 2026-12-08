@@ -1,0 +1,1 @@
+import{o as e}from"./_virtual_mf___mfe_internal__vis2SourceAnalytixWidgets__mf_owner__110561241207761__loadShare__shared-Buj3Jifi.js";import{n as t}from"./defineProperty-DYdcUMmu.js";var n=t(e(`path`,{d:`M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5z`}),`NorthEast`),r=t(e(`path`,{d:`M19 9h-2v6.59L5.41 4 4 5.41 15.59 17H9v2h10z`}),`SouthEast`);export{n,r as t};

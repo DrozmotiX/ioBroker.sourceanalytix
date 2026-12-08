@@ -20,6 +20,11 @@ src-admin/node_modules
 src-admin/build
 src-admin/.__mf__temp
 
+# VIS-2 widget sources (src-widgets) build output; the built bundle lives in widgets/sourceanalytix
+src-widgets/node_modules
+src-widgets/build
+src-widgets/.__mf__temp
+
 # local deploy keys
 pages_key
 pages_key.pub

@@ -75,6 +75,9 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
     Placeholder for the next version (at the beginning of the line):
     ### __WORK IN PROGRESS__
 -->
+### __WORK IN PROGRESS__
+* Seven widgets for VIS-2: source, value tile, advance payment and forecast, month comparison, overview by utility, total bill and individual consumers. They only show values, settings stay in the instance settings.
+
 ## Changelog
 ### 1.0.0-beta.0 (2026-12-07)
 * Beta of SourceAnalytix 1.0: last test round before Stable. Please report problems on GitHub.

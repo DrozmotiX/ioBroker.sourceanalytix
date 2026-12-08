@@ -1,0 +1,1 @@
+import{r as e,t}from"./rolldown-runtime-BLXQ4ufn.js";var n=t((e=>{e.Fragment=Symbol.for(`react.fragment`),e.jsxDEV=void 0})),r=e(t(((e,t)=>{t.exports=n()}))()),i=Reflect.get(r,`default`)??r,a=i.Fragment,o=i.jsxDEV;export{a as Fragment,i as default,o as jsxDEV};

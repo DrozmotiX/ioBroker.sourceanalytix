@@ -10,6 +10,7 @@
 		"**/build",
 		"node_modules/",
 		"src-admin/",
+		"src-widgets/",
 		"admin/custom/",
 		"widgets/",
 		"gulpfile.js"

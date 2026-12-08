@@ -1,6 +1,6 @@
 {
   "plugins": ["iobroker", "license", "manual-review", "exec"],
   "exec": {
-    "before_commit": "npm run build:admin"
+    "before_commit": "npm run build:admin && npm run build:widgets"
   }
 }

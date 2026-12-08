@@ -32,6 +32,7 @@ Anleitungen nach Aufgaben: Quellen einrichten, Zählerstände korrigieren, Preis
 - [Wie werte ich Werte über mehrere Jahre aus, ohne jedes Jahr alles anzupassen?](04.werte-auswerten.md#evaluate-across-years-adjusting-everything)
 - [Welche Datenpunkte nehme ich für Grafana/InfluxDB?](04.werte-auswerten.md#datapoints-use-grafana-influxdb)
 - [Wie visualisiere ich die Werte in VIS, Flot, HabPanel und der Historie?](04.werte-auswerten.md#visualise-values-vis-flot-habpanel)
+- [Welche fertigen Widgets gibt es für VIS-2?](04.werte-auswerten.md#vis-2-widgets)
 - [Wie lese ich SourceAnalytix-Werte im Skript?](04.werte-auswerten.md#read-sourceanalytix-values-script)
 
 ## [Betrieb und Wartung](05.betrieb-und-wartung.md)

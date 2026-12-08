@@ -28,7 +28,8 @@
     "admin",
     "io-package.json",
     "lib/*.js",
-    "main.js"
+    "main.js",
+    "widgets"
   ],
   "dependencies": {
     "@iobroker/adapter-core": "^3.4.3",
@@ -69,6 +70,7 @@
     "translate": "translate-adapter && translate-adapter translate -a src-admin/src",
     "build": "echo 'No compilation needed for JavaScript adapter'",
     "build:admin": "npm --prefix src-admin ci && npm --prefix src-admin run build",
+    "build:widgets": "npm --prefix src-widgets ci && npm --prefix src-widgets run build",
     "release": "release-script --all --branchPattern '*'",
     "release-dry": "release-script --all --dry"
   },

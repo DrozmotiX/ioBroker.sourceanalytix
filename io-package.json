@@ -152,6 +152,26 @@
     "adminUI": {
       "config": "json"
     },
+    "restartAdapters": [
+      "vis-2"
+    ],
+    "visWidgets": {
+      "vis2SourceAnalytixWidgets": {
+        "i18n": "component",
+        "name": "vis2SourceAnalytixWidgets",
+        "url": "sourceanalytix/customWidgets.js",
+        "bundlerType": "module",
+        "components": [
+          "Source",
+          "Value",
+          "Advance",
+          "Compare",
+          "Media",
+          "Billing",
+          "Consumers"
+        ]
+      }
+    },
     "plugins": {
       "sentry": {
         "dsn": "https://2cd80ab3d4b94677b1b513547054e480@sentry.iobroker.net/24"
