@@ -3,7 +3,7 @@
     "name": "sourceanalytix",
     "version": "1.0.0-beta.0",
     "news": {
-      "1.0.0": {
+      "1.0.0-beta.1": {
         "en": "SourceAnalytix 1.0 with seven widgets for VIS-2: source, value tile, advance payment and forecast, month comparison, overview by utility, total bill and individual consumers. Also new since 0.7: monthly advance payment with refund or additional payment, billing year, forecast for the year, sum groups, CSV export, switching the datapoint of a source, problems in info.problems and the settings page in 11 languages.",
         "de": "SourceAnalytix 1.0 mit sieben Widgets für VIS-2: Quelle, Wert-Kachel, Abschlag und Prognose, Monatsvergleich, Übersicht je Medium, Gesamtabrechnung und Einzelverbraucher. Außerdem neu seit 0.7: monatlicher Abschlag mit Erstattung oder Nachzahlung, Abrechnungsjahr, Prognose für das Jahr, Summengruppen, CSV-Export, Datenpunkt einer Quelle wechseln, Probleme in info.problems und die Einstellungsseite in 11 Sprachen.",
         "ru": "SourceAnalytix 1.0 с семью виджетами для VIS-2: источник, плитка значения, аванс и прогноз, сравнение по месяцам, обзор по ресурсам, общий расчёт и отдельные потребители. Также нового с 0.7: ежемесячный аванс с возвратом или доплатой, расчётный год, прогноз на год, группы суммы, экспорт в CSV, смена датапоинта источника, проблемы в info.problems и страница настроек на 11 языках.",
