@@ -71,6 +71,7 @@
     "Custom settings moved hint": "Hier zet je SourceAnalytix alleen aan of uit voor dit datapunt. Prijsdefinitie, eenheid, startwaarden en alle andere instellingen stel je in bij de instantie-instellingen van SourceAnalytix. Een ingeschakelde bron zonder prijsdefinitie verschijnt daar op het tabblad \"Problemen\". Als je het hier uitzet, worden de SourceAnalytix-instellingen van dit datapunt verwijderd, inclusief startwaarden en offset. Gebruik \"Deactiveren\" in de instantie-instellingen om een bron te pauzeren.",
     "Open SourceAnalytix settings": "SourceAnalytix-instellingen openen",
     "Price changed without new valid from": "Prijs gewijzigd, maar \"Geldig vanaf\" niet: de nieuwe prijs vervangt de oude met terugwerkende kracht. Nieuwe datum instellen?",
+    "Enter a number, e.g. 0,31": "Voer een getal in, bijv. 0,31",
     "Category empty or used twice": "Categorie leeg of dubbel gebruikt",
     "Delete data?": "Gegevens verwijderen?",
     "Period option off hint": "Als je dit uitschakelt, worden deze states van alle bronnen voor het lopende jaar verwijderd bij het opslaan. Waarden van eerdere jaren blijven bewaard.",

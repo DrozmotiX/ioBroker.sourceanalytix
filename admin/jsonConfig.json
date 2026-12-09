@@ -164,14 +164,13 @@
               ]
             },
             {
-              "type": "number",
+              "type": "text",
               "attr": "uPpU",
               "title": "Price p/unit",
               "width": "13%",
-              "validator": "const o = ((originalData && originalData.pricesDefinition) || []).find(r => r && r.cat === data.cat); return !o || !o.validFrom || o.validFrom !== data.validFrom || (Number(o.uPpU) === Number(data.uPpU) && Number(o.uPpM) === Number(data.uPpM))",
-              "validatorErrorText": "Price changed without new valid from",
+              "validator": "const v = String(data.uPpU ?? '').trim().replace(',', '.'); return v === '' || Number.isFinite(Number(v))",
+              "validatorErrorText": "Enter a number, e.g. 0,31",
               "default": 0,
-              "step": 0.0001,
               "hidden": "data.priceSource === 'state'"
             },
             {
@@ -183,12 +182,13 @@
               "hidden": "data.priceSource === 'static'"
             },
             {
-              "type": "number",
+              "type": "text",
               "attr": "alternatePrice",
               "title": "Active tariff price",
               "width": "13%",
+              "validator": "const v = String(data.alternatePrice ?? '').trim().replace(',', '.'); return v === '' || Number.isFinite(Number(v))",
+              "validatorErrorText": "Enter a number, e.g. 0,31",
               "default": 0,
-              "step": 0.0001,
               "hidden": "data.priceSource !== 'selector'"
             },
             {
@@ -204,18 +204,17 @@
               "attr": "validFrom",
               "title": "Valid from",
               "width": "13%",
-              "validator": "const o = ((originalData && originalData.pricesDefinition) || []).find(r => r && r.cat === data.cat); return !o || !o.validFrom || o.validFrom !== data.validFrom || (Number(o.uPpU) === Number(data.uPpU) && Number(o.uPpM) === Number(data.uPpM))",
+              "validator": "const n = v => Number(String(v ?? '').trim().replace(',', '.')); const o = ((originalData && originalData.pricesDefinition) || []).find(r => r && r.cat === data.cat); return !o || !o.validFrom || o.validFrom !== data.validFrom || (n(o.uPpU) === n(data.uPpU) && n(o.uPpM) === n(data.uPpM))",
               "validatorErrorText": "Price changed without new valid from"
             },
             {
-              "type": "number",
+              "type": "text",
               "attr": "uPpM",
               "title": "Price p/m",
               "width": "8%",
-              "validator": "const o = ((originalData && originalData.pricesDefinition) || []).find(r => r && r.cat === data.cat); return !o || !o.validFrom || o.validFrom !== data.validFrom || (Number(o.uPpU) === Number(data.uPpU) && Number(o.uPpM) === Number(data.uPpM))",
-              "validatorErrorText": "Price changed without new valid from",
-              "default": 0,
-              "step": 0.01
+              "validator": "const v = String(data.uPpM ?? '').trim().replace(',', '.'); return v === '' || Number.isFinite(Number(v))",
+              "validatorErrorText": "Enter a number, e.g. 0,31",
+              "default": 0
             }
           ]
         }

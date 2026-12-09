@@ -75,6 +75,9 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
     Placeholder for the next version (at the beginning of the line):
     ### __WORK IN PROGRESS__
 -->
+### __WORK IN PROGRESS__
+* Prices in the instance settings: decimal comma, dot and leading zeros can be typed directly again, e.g. 0,31.
+
 ### 1.0.0-beta.1 (2026-12-09)
 * Seven widgets for VIS-2: source, value tile, advance payment and forecast, month comparison, overview by utility, total bill and individual consumers. They only show values, settings stay in the instance settings.
 

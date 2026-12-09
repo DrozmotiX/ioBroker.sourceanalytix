@@ -71,6 +71,7 @@
     "Custom settings moved hint": "Tutaj tylko włączasz lub wyłączasz SourceAnalytix dla tego punktu danych. Definicję ceny, jednostkę, wartości początkowe i wszystkie inne ustawienia konfigurujesz w ustawieniach instancji SourceAnalytix. Włączone źródło bez definicji ceny pojawia się tam na karcie „Problemy”. Wyłączenie tutaj usuwa ustawienia SourceAnalytix tego punktu danych, łącznie z wartościami początkowymi i offsetem. Aby wstrzymać źródło, użyj „Dezaktywuj” w ustawieniach instancji.",
     "Open SourceAnalytix settings": "Otwórz ustawienia SourceAnalytix",
     "Price changed without new valid from": "Cena się zmieniła, ale „Ważne od” nie: nowa cena zastępuje starą wstecz. Ustawić nową datę?",
+    "Enter a number, e.g. 0,31": "Wpisz liczbę, np. 0,31",
     "Category empty or used twice": "Kategoria pusta lub użyta dwukrotnie",
     "Delete data?": "Usunąć dane?",
     "Period option off hint": "Wyłączenie tej opcji usuwa przy zapisie te stany wszystkich źródeł dla bieżącego roku. Wartości z wcześniejszych lat pozostają.",
