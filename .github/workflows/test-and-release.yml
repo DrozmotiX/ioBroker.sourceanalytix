@@ -89,22 +89,7 @@ jobs:
           # install-command: 'npm install'
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-          # Sentry runs in its own step below, so a timeout of sentry.iobroker.net
-          # does not mark the release as failed (repository checker E3032, #1321)
+          # No Sentry release step: sentry.iobroker.net timed out and failed the release (#1321),
+          # and the repository checker rejects continue-on-error (W3046). Error reports still
+          # reach Sentry through the sentry plugin in io-package.json.
           sentry: false
-
-      # Inform Sentry about the new release. Commit association is left out: sentry-cli
-      # 'releases set-commits --auto' aborts on the shallow, squash-merged history.
-      - name: Create Sentry release
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_URL: https://sentry.iobroker.net
-          SENTRY_ORG: iobroker
-          SENTRY_PROJECT: iobroker-sourceanalytix
-        run: |
-          npm i -g @sentry/cli@2.58.4
-          SENTRY_VERSION="iobroker.sourceanalytix@${GITHUB_REF_NAME#v}"
-          sentry-cli releases new "$SENTRY_VERSION"
-          sentry-cli releases finalize "$SENTRY_VERSION"
