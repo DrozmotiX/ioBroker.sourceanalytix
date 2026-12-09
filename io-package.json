@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "sourceanalytix",
-    "version": "1.0.0-beta.0",
+    "version": "1.0.0-beta.1",
     "news": {
       "1.0.0-beta.1": {
         "en": "SourceAnalytix 1.0 with seven widgets for VIS-2: source, value tile, advance payment and forecast, month comparison, overview by utility, total bill and individual consumers. Also new since 0.7: monthly advance payment with refund or additional payment, billing year, forecast for the year, sum groups, CSV export, switching the datapoint of a source, problems in info.problems and the settings page in 11 languages.",
