@@ -71,6 +71,7 @@
     "Custom settings moved hint": "Aqui apenas ativas ou desativas o SourceAnalytix para este ponto de dados. Definição de preço, unidade, valores iniciais e todas as outras definições são configuradas nas definições da instância do SourceAnalytix. Uma fonte ativada sem definição de preço aparece lá no separador \"Problemas\". Desativar aqui remove as definições do SourceAnalytix deste ponto de dados, incluindo valores iniciais e offset. Para pausar uma fonte, usa \"Desativar\" nas definições da instância.",
     "Open SourceAnalytix settings": "Abrir definições do SourceAnalytix",
     "Price changed without new valid from": "O preço mudou, mas \"Válido a partir de\" não: o novo preço substitui o antigo retroativamente. Definir uma nova data?",
+    "Enter a number, e.g. 0,31": "Introduza um número, p. ex. 0,31",
     "Category empty or used twice": "Categoria vazia ou usada duas vezes",
     "Delete data?": "Eliminar dados?",
     "Period option off hint": "Se desligar esta opção, ao guardar estes estados de todas as fontes são eliminados para o ano em curso. Os valores de anos anteriores mantêm-se.",

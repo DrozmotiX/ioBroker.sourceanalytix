@@ -71,6 +71,7 @@
     "Custom settings moved hint": "此处仅为该数据点开启或关闭 SourceAnalytix。价格定义、单位、起始值及所有其他设置均在 SourceAnalytix 实例设置中配置。已启用但没有价格定义的源会显示在那里的“问题”选项卡中。在此处关闭会删除该数据点的 SourceAnalytix 设置，包括起始值和偏移量。要暂停某个源，请在实例设置中使用“停用”。",
     "Open SourceAnalytix settings": "打开 SourceAnalytix 设置",
     "Price changed without new valid from": "价格已更改，但“生效日期”未更改：新价格将追溯替换旧价格。要设置新日期吗？",
+    "Enter a number, e.g. 0,31": "请输入数字，例如 0.31",
     "Category empty or used twice": "类别为空或重复使用",
     "Delete data?": "删除数据？",
     "Period option off hint": "关闭此选项后，保存时会删除所有数据源本年度的这些状态。往年的数值保留。",

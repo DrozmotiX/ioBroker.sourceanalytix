@@ -71,6 +71,7 @@
     "Custom settings moved hint": "Ici, tu actives ou désactives seulement SourceAnalytix pour ce point de données. La définition de prix, l'unité, les valeurs de départ et tous les autres paramètres se règlent dans les paramètres de l'instance SourceAnalytix. Une source activée sans définition de prix y apparaît dans l'onglet « Problèmes ». La désactiver ici supprime les paramètres SourceAnalytix de ce point de données, y compris les valeurs de départ et le décalage. Pour mettre une source en pause, utilise « Désactiver » dans les paramètres de l'instance.",
     "Open SourceAnalytix settings": "Ouvrir les paramètres SourceAnalytix",
     "Price changed without new valid from": "Le prix a changé, mais pas « Valable à partir du » : le nouveau prix remplace l'ancien rétroactivement. Définir une nouvelle date ?",
+    "Enter a number, e.g. 0,31": "Saisissez un nombre, par ex. 0,31",
     "Category empty or used twice": "Catégorie vide ou utilisée deux fois",
     "Delete data?": "Supprimer les données ?",
     "Period option off hint": "Si vous désactivez cette option, ces états de toutes les sources sont supprimés pour l'année en cours lors de l'enregistrement. Les valeurs des années précédentes sont conservées.",
