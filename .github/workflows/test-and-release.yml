@@ -51,7 +51,10 @@ jobs:
       fail-fast: false
       matrix:
         node-version: [22.x, 24.x, 26.x]
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # No macos-latest: GitHub's hosted macOS runners often are not assigned at all
+        # ("job was not acquired by Runner"), which cancelled the tests and blocked the npm deploy.
+        # The adapter is pure JavaScript, so Linux and Windows cover it.
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - uses: ioBroker/testing-action-adapter@v1
