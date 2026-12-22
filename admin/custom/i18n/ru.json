@@ -357,5 +357,9 @@
     "sa_switchPreviewPower": "Итог %s %s продолжается с новой точкой данных.",
     "sa_switchDone": "%s теперь использует %s.",
     "sa_err_invalidTarget": "Выберите другую точку данных.",
-    "sa_err_alreadySource": "Эта точка данных уже является источником SourceAnalytix."
+    "sa_err_alreadySource": "Эта точка данных уже является источником SourceAnalytix.",
+    "sa_additionalPrice": "Дополнительное определение цены",
+    "sa_additionalPriceHelp": "Вторая цена для того же потребления, например водоотведение в дополнение к питьевой воде. Затраты суммируются.",
+    "sa_additionalPriceNone": "Нет",
+    "sa_err_additionalPriceMismatch": "Дополнительное определение цены должно иметь ту же единицу и тот же тип (затраты или доход) и быть другим."
 }

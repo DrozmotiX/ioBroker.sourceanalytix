@@ -296,8 +296,7 @@ class Sourceanalytix extends utils.Adapter {
 	async addBasicPriceTotals(stateID, totals, date) {
 		const activeState = this.activeStates[stateID];
 		const includeBasicPrice = !!(activeState && activeState.stateDetails && activeState.stateDetails.basicRate);
-		const basicHistory = includeBasicPrice ? await this.loadBasicPriceHistory(activeState.stateDetails.stateType) : [];
-		const basicTotals = calculation.calculateHistoricalBasicPriceTotals(basicHistory, date);
+		const basicTotals = await this.getSourceBasicPriceTotals(includeBasicPrice ? activeState : null, date);
 
 		return {
 			priceDay: await this.roundCosts(this.getNumberOrDefault(totals.priceDay, 0) + basicTotals.priceDay, stateID),
@@ -306,6 +305,73 @@ class Sourceanalytix extends utils.Adapter {
 			priceQuarter: await this.roundCosts(this.getNumberOrDefault(totals.priceQuarter, 0) + basicTotals.priceQuarter, stateID),
 			priceYear: await this.roundCosts(this.getNumberOrDefault(totals.priceYear, 0) + basicTotals.priceYear, stateID),
 		};
+	}
+
+	/**
+	 * Price definitions of a source: its own one and optionally a second one for the same
+	 * meter reading, such as fresh water and waste water (#1359).
+	 * @param {object} activeState - Active source
+	 * @returns {Array<{priceDefinition: string, unitPrice: ioBroker.StateValue}>} Definitions with their current unit price
+	 */
+	getSourceTariffs(activeState) {
+		const tariffs = [{priceDefinition: activeState.stateDetails.stateType, unitPrice: activeState.prices ? activeState.prices.unitPrice : null}];
+		if (activeState.stateDetails.additionalPrice) {
+			tariffs.push({priceDefinition: activeState.stateDetails.additionalPrice, unitPrice: activeState.prices.additionalUnitPrice});
+		}
+		return tariffs;
+	}
+
+	/**
+	 * Whether a source is billed with a price definition, as first or additional one (#1359).
+	 * @param {object} stateDetails - Active state details
+	 * @param {string} priceDefinition - Price definition category
+	 * @returns {boolean} True if the price definition is part of the costs
+	 */
+	usesPriceDefinition(stateDetails, priceDefinition) {
+		return stateDetails.stateType === priceDefinition || (!!stateDetails.additionalPrice && stateDetails.additionalPrice === priceDefinition);
+	}
+
+	/**
+	 * Current price per unit of a source, the sum of all its price definitions (#1359).
+	 * @param {object} activeState - Active source
+	 * @returns {number} Unit price, 0 without a valid price
+	 */
+	getSourceUnitPrice(activeState) {
+		return this.getSourceTariffs(activeState).reduce((sum, tariff) => sum + this.getNumberOrDefault(tariff.unitPrice, 0), 0);
+	}
+
+	/**
+	 * Price per unit of a source at a point in time, the sum of all its price definitions (#1359).
+	 * @param {object} activeState - Active source
+	 * @param {number} timestamp - Consumption timestamp
+	 * @returns {Promise<number>} Unit price, 0 without a valid price
+	 */
+	async getSourceUnitPriceForTimestamp(activeState, timestamp) {
+		let sum = 0;
+		for (const {priceDefinition, unitPrice} of this.getSourceTariffs(activeState)) {
+			sum += await this.getDynamicPriceForTimestamp(priceDefinition, timestamp, unitPrice) || 0;
+		}
+		return sum;
+	}
+
+	/**
+	 * Booked monthly basic prices of all price definitions of a source (#1359).
+	 * @param {object | null} activeState - Active source, null if it does not include the basic price
+	 * @param {Date} date - Calculation date
+	 * @returns {Promise<{priceDay: number, priceWeek: number, priceMonth: number, priceQuarter: number, priceYear: number}>} Basic-price share per period
+	 */
+	async getSourceBasicPriceTotals(activeState, date) {
+		const totals = calculation.calculateHistoricalBasicPriceTotals([], date);
+		if (!activeState) return totals;
+		for (const {priceDefinition} of this.getSourceTariffs(activeState)) {
+			const share = calculation.calculateHistoricalBasicPriceTotals(await this.loadBasicPriceHistory(priceDefinition), date);
+			totals.priceDay += share.priceDay;
+			totals.priceWeek += share.priceWeek;
+			totals.priceMonth += share.priceMonth;
+			totals.priceQuarter += share.priceQuarter;
+			totals.priceYear += share.priceYear;
+		}
+		return totals;
 	}
 
 	/**
@@ -549,9 +615,9 @@ class Sourceanalytix extends utils.Adapter {
 		priceConfig.uPpU = unitPrice;
 		for (const stateID in this.activeStates) {
 			const activeState = this.activeStates[stateID];
-			if (activeState && activeState.stateDetails && activeState.stateDetails.stateType === priceDefinition) {
-				activeState.prices.unitPrice = unitPrice;
-			}
+			if (!activeState || !activeState.stateDetails) continue;
+			if (activeState.stateDetails.stateType === priceDefinition) activeState.prices.unitPrice = unitPrice;
+			if (activeState.stateDetails.additionalPrice === priceDefinition) activeState.prices.additionalUnitPrice = unitPrice;
 		}
 		await this.setStateChangedAsync(this.getPriceControlStateName(priceDefinition), {val: unitPrice, ack: true});
 	}
@@ -1028,10 +1094,9 @@ class Sourceanalytix extends utils.Adapter {
 			return activeState.dynamicCosts;
 		}
 
-		const unitPrice = this.getNumberOrDefault(activeState.prices.unitPrice, 0);
+		const unitPrice = this.getSourceUnitPrice(activeState);
 		const fallbackTotals = this.getFallbackDynamicCostTotals(readingNumber, activeState.calcValues, unitPrice);
-		const basicHistory = activeState.stateDetails.basicRate ? await this.loadBasicPriceHistory(activeState.stateDetails.stateType) : [];
-		const basicTotals = calculation.calculateHistoricalBasicPriceTotals(basicHistory, new Date(readingTimestamp));
+		const basicTotals = await this.getSourceBasicPriceTotals(activeState.stateDetails.basicRate ? activeState : null, new Date(readingTimestamp));
 		const stateRoot = `${activeState.stateDetails.deviceName}.currentYear.${activeState.stateDetails.financialCategory}`;
 		const totals = {
 			priceDay: await this.readVariableCostStateOrFallback(`${stateRoot}.01_currentDay`, fallbackTotals.priceDay, basicTotals.priceDay),
@@ -1094,7 +1159,11 @@ class Sourceanalytix extends utils.Adapter {
 		}
 
 		if (delta !== 0) {
-			const priceDelta = await this.calculateDynamicPriceDelta(activeState.stateDetails.stateType, delta, dynamicCosts.lastTs, readingTimestamp, activeState.prices.unitPrice);
+			let priceDelta = this.parsePriceValue(0);
+			for (const {priceDefinition, unitPrice} of this.getSourceTariffs(activeState)) {
+				const share = await this.calculateDynamicPriceDelta(priceDefinition, delta, dynamicCosts.lastTs, readingTimestamp, unitPrice);
+				priceDelta = share === null || priceDelta === null ? null : priceDelta + share;
+			}
 			if (priceDelta === null) {
 				this.log.warn(`[calculateDynamicCostsForState] Cannot calculate dynamic costs for ${stateID}, no valid price found for ${new Date(readingTimestamp).toISOString()}`);
 				return this.roundDynamicCostTotals(dynamicCosts, stateID);
@@ -1840,6 +1909,24 @@ class Sourceanalytix extends utils.Adapter {
 	}
 
 	/**
+	 * Additional price definition of a source (#1359). One that does not fit is ignored with a warning.
+	 * @param {string} stateID - Source state ID
+	 * @param {Record<string, unknown>} customData - SourceAnalytix settings of the source
+	 * @returns {object | null} Loaded price definition, null without a usable one
+	 */
+	getAdditionalPriceConfig(stateID, customData) {
+		const problem = sourceChecks.checkAdditionalPrice(customData, this.unitPriceDef.pricesConfig);
+		if (problem) {
+			this.log.warn(`Additional price definition ${JSON.stringify(customData.additionalPrice)} of ${stateID} is ignored: ${problem === 'priceMissing'
+				? 'it does not exist in the price definitions'
+				: `it must differ from ${customData.selectedPrice} and have the same unit and the same type (costs or earnings)`}`);
+			return null;
+		}
+		const name = sourceChecks.normalizePriceName(customData.additionalPrice);
+		return name ? this.unitPriceDef.pricesConfig[name] : null;
+	}
+
+	/**
 	 * Warn about start values that will produce negative or inconsistent period values (#1267).
 	 * @param {string} stateID - Source state ID
 	 * @param {Record<string, unknown>} startValues - Start values as configured
@@ -2330,6 +2417,7 @@ class Sourceanalytix extends utils.Adapter {
 				// Load price definition from settings & library
 				const selectedPriceConfig = this.unitPriceDef.pricesConfig[customData.selectedPrice];
 				const stateType = selectedPriceConfig.costType;
+				const additionalPriceConfig = this.getAdditionalPriceConfig(stateID, customData);
 
 				// Load state settings to memory
 				this.activeStates[stateID] = {
@@ -2357,6 +2445,7 @@ class Sourceanalytix extends utils.Adapter {
 						advancePayment: calculation.normalizePulsesPerUnit(customData.advancePayment),
 						sumGroup: groupSums.normalizeGroupName(customData.sumGroup),
 						stateType: customData.selectedPrice,
+						additionalPrice: additionalPriceConfig ? additionalPriceConfig.cat : '',
 						stateUnit: useUnit,
 						useUnit: selectedPriceConfig.unitType,
 						deviceResetLogicEnabled: customData.deviceResetLogicEnabled ?? true,
@@ -2378,6 +2467,7 @@ class Sourceanalytix extends utils.Adapter {
 					prices: {
 						basicPrice: selectedPriceConfig.uPpM,
 						unitPrice: selectedPriceConfig.uPpU,
+						additionalUnitPrice: additionalPriceConfig ? additionalPriceConfig.uPpU : null,
 						priceSource: selectedPriceConfig.priceSource,
 						priceState: selectedPriceConfig.priceState,
 					},
@@ -3274,8 +3364,7 @@ class Sourceanalytix extends utils.Adapter {
 			await this.addToEndedPeriodStates(stateID, stateDetails.headCategory, gap, oldPart, value => this.roundDigits(value, stateID));
 		}
 		if (stateDetails.costs) {
-			const price = await this.getDynamicPriceForTimestamp(stateDetails.stateType, gap.oldDayEnd - 1, activeState.prices.unitPrice);
-			const oldCost = oldPart * (price === null ? 0 : price);
+			const oldCost = oldPart * await this.getSourceUnitPriceForTimestamp(activeState, gap.oldDayEnd - 1);
 			if (this.usesHistoricalCostCalculation(stateID) && activeState.dynamicCosts) {
 				const lastReading = this.parsePriceValue(activeState.dynamicCosts.lastReading);
 				if (lastReading !== null) {
@@ -3382,7 +3471,7 @@ class Sourceanalytix extends utils.Adapter {
 			if (this.usesHistoricalCostCalculation(stateID)) {
 				variableCosts = activeState.dynamicCosts ? activeState.dynamicCosts.totals : {};
 			} else {
-				const unitPrice = this.getNumberOrDefault(activeState.prices.unitPrice, 0);
+				const unitPrice = this.getSourceUnitPrice(activeState);
 				variableCosts = {
 					priceDay: unitPrice * consumed.consumedDay,
 					priceWeek: unitPrice * consumed.consumedWeek,
@@ -4141,7 +4230,7 @@ class Sourceanalytix extends utils.Adapter {
 			// 	}
 
 			const parsedUnitPrice = this.parsePriceValue(statePrices.unitPrice);
-			const unitPrice = parsedUnitPrice === null ? 0 : parsedUnitPrice;
+			const unitPrice = this.getSourceUnitPrice(activeState);
 			if (stateDetails.costs && parsedUnitPrice === null) {
 				this.log.warn(`[calculationHandler] Unit price ${JSON.stringify(statePrices.unitPrice)} for ${stateID} is not numeric, using 0 to avoid invalid cost calculations`);
 			}
@@ -4830,8 +4919,10 @@ class Sourceanalytix extends utils.Adapter {
 		const variablePriceSources = jobs
 			.filter(job => {
 				const pricesConfig = this.unitPriceDef && this.unitPriceDef.pricesConfig || {};
-				const priceConfig = pricesConfig[this.activeStates[job.stateID].stateDetails.stateType];
-				return !!priceConfig && priceConfig.priceSource !== undefined && priceConfig.priceSource !== 'static';
+				return this.getSourceTariffs(this.activeStates[job.stateID]).some(({priceDefinition}) => {
+					const priceConfig = pricesConfig[priceDefinition];
+					return !!priceConfig && priceConfig.priceSource !== undefined && priceConfig.priceSource !== 'static';
+				});
 			})
 			.map(job => job.stateID);
 		const result = {ok: true, from, sources: jobs.map(job => job.stateID), total, periods: summary, variablePriceSources};
@@ -4849,21 +4940,19 @@ class Sourceanalytix extends utils.Adapter {
 		for (const job of jobs) {
 			const activeState = this.activeStates[job.stateID];
 			if (!activeState) continue;
-			const priceDefinition = activeState.stateDetails.stateType;
-			const priceHistory = await this.loadPriceHistory(priceDefinition);
-			const basicHistory = activeState.stateDetails.basicRate ? await this.loadBasicPriceHistory(priceDefinition) : [];
-			const basicCharges = sourceActions.getBasicPriceCharges(basicHistory, now);
+			const tariffs = [];
+			for (const {priceDefinition, unitPrice} of this.getSourceTariffs(activeState)) {
+				const basicHistory = activeState.stateDetails.basicRate ? await this.loadBasicPriceHistory(priceDefinition) : [];
+				tariffs.push({
+					priceHistory: await this.loadPriceHistory(priceDefinition),
+					fallbackPrice: this.parsePriceValue(unitPrice),
+					basicCharges: sourceActions.getBasicPriceCharges(basicHistory, now),
+				});
+			}
 			const currentVariable = {};
 			for (const period of job.periods) {
 				const consumption = this.getNumberOrDefault(job.existing[period.quantityId].val, 0);
-				const costs = sourceActions.calculatePeriodCosts({
-					consumption,
-					start: period.start,
-					end: period.end,
-					priceHistory,
-					fallbackPrice: activeState.prices.unitPrice,
-					basicCharges,
-				});
+				const costs = sourceActions.calculateTariffCosts({consumption, start: period.start, end: period.end}, tariffs);
 				done++;
 				if (!costs) continue;
 				await this.setForeignStateAsync(period.costId, {val: await this.roundCosts(costs.total, job.stateID), ack: true});
@@ -5218,6 +5307,8 @@ class Sourceanalytix extends utils.Adapter {
 			if (finding.code.startsWith('unit')) errors.selectedUnit = finding.code;
 			if (finding.code === 'priceUnitChanged') errors.selectedPrice = finding.code;
 		}
+		const additionalProblem = sourceChecks.checkAdditionalPrice(merged, this.unitPriceDef.pricesConfig);
+		if (additionalProblem && (update.additionalPrice !== undefined || update.selectedPrice !== undefined)) errors.additionalPrice = additionalProblem;
 		// An emptied technical ID would move the data back to the legacy folder name (#1312)
 		if (update.outputId === '' && current && current.outputId) errors.outputId = 'invalid';
 		if (update.outputId !== undefined && update.outputId !== '') {
@@ -5357,7 +5448,7 @@ class Sourceanalytix extends utils.Adapter {
 			let stateIDs;
 			if (message.priceDefinition) {
 				stateIDs = Object.keys(this.activeStates).filter(id => this.activeStates[id].stateDetails
-					&& this.activeStates[id].stateDetails.stateType === message.priceDefinition);
+					&& this.usesPriceDefinition(this.activeStates[id].stateDetails, String(message.priceDefinition)));
 			} else {
 				const resolved = this.resolveActionSource(message.source);
 				if ('error' in resolved) return resolved;

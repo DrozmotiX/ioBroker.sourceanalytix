@@ -357,5 +357,9 @@
     "sa_switchPreviewPower": "Il totale %s %s continua con il nuovo datapoint.",
     "sa_switchDone": "%s ora usa %s.",
     "sa_err_invalidTarget": "Scegli un altro datapoint.",
-    "sa_err_alreadySource": "Questo datapoint è già una sorgente SourceAnalytix."
+    "sa_err_alreadySource": "Questo datapoint è già una sorgente SourceAnalytix.",
+    "sa_additionalPrice": "Definizione di prezzo aggiuntiva",
+    "sa_additionalPriceHelp": "Secondo prezzo per lo stesso consumo, ad esempio acque reflue oltre all'acqua potabile. I costi vengono sommati.",
+    "sa_additionalPriceNone": "Nessuna",
+    "sa_err_additionalPriceMismatch": "La definizione di prezzo aggiuntiva deve avere la stessa unità e lo stesso tipo (costi o ricavi) ed essere diversa."
 }

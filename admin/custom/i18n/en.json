@@ -357,5 +357,9 @@
     "sa_switchPreviewPower": "Total %s %s continues with the new datapoint.",
     "sa_switchDone": "%s now uses %s.",
     "sa_err_invalidTarget": "Choose another datapoint.",
-    "sa_err_alreadySource": "This datapoint is already a SourceAnalytix source."
+    "sa_err_alreadySource": "This datapoint is already a SourceAnalytix source.",
+    "sa_additionalPrice": "Additional price definition",
+    "sa_additionalPriceHelp": "Second price for the same consumption, for example waste water in addition to fresh water. The costs are added up.",
+    "sa_additionalPriceNone": "None",
+    "sa_err_additionalPriceMismatch": "The additional price definition needs the same unit and type (costs or earnings) and must be a different one."
 }

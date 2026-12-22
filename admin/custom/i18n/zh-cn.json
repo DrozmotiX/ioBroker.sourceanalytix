@@ -357,5 +357,9 @@
     "sa_switchPreviewPower": "总量 %s %s 将由新数据点继续累计。",
     "sa_switchDone": "%s 现在使用 %s。",
     "sa_err_invalidTarget": "请选择另一个数据点。",
-    "sa_err_alreadySource": "此数据点已是 SourceAnalytix 数据源。"
+    "sa_err_alreadySource": "此数据点已是 SourceAnalytix 数据源。",
+    "sa_additionalPrice": "附加价格定义",
+    "sa_additionalPriceHelp": "同一用量的第二个价格，例如自来水之外的污水费。费用会相加。",
+    "sa_additionalPriceNone": "无",
+    "sa_err_additionalPriceMismatch": "附加价格定义必须使用相同的单位和类型（费用或收益），并且不能与所选定义相同。"
 }

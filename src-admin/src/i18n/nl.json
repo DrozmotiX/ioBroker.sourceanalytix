@@ -357,5 +357,9 @@
     "sa_switchPreviewPower": "Totaal %s %s loopt door met het nieuwe datapunt.",
     "sa_switchDone": "%s gebruikt nu %s.",
     "sa_err_invalidTarget": "Kies een ander datapunt.",
-    "sa_err_alreadySource": "Dit datapunt is al een SourceAnalytix-bron."
+    "sa_err_alreadySource": "Dit datapunt is al een SourceAnalytix-bron.",
+    "sa_additionalPrice": "Extra prijsdefinitie",
+    "sa_additionalPriceHelp": "Tweede prijs voor hetzelfde verbruik, bijvoorbeeld afvalwater naast drinkwater. De kosten worden opgeteld.",
+    "sa_additionalPriceNone": "Geen",
+    "sa_err_additionalPriceMismatch": "De extra prijsdefinitie moet dezelfde eenheid en hetzelfde type (kosten of opbrengst) hebben en een andere zijn."
 }
