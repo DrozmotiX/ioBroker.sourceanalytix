@@ -5196,7 +5196,8 @@ class Sourceanalytix extends utils.Adapter {
 				pendingRealign: !!(activeState && activeState.realignDeviceOffset),
 				pendingMeterSwap: !!(activeState && activeState.pendingMeterSwap),
 				decreasesWhileResetOff: activeState && activeState.decreasesWhileResetOff || 0,
-				valueType: sourceState ? typeof sourceState.val : null,
+				// Text that holds a number, such as "12,5", is read like a number and is no problem
+				valueType: sourceState ? (this.parsePriceValue(sourceState.val) === null ? typeof sourceState.val : 'number') : null,
 				lastValue: sourceState ? sourceState.val : null,
 				lastValueTs: sourceState ? sourceState.ts : null,
 				lastUpdate: sourceValues.lastUpdate,
@@ -5385,6 +5386,7 @@ class Sourceanalytix extends utils.Adapter {
 			if (!unit) continue;
 			const name = typeof object.common.name === 'object' ? object.common.name.de || object.common.name.en || '' : object.common.name || '';
 			if (search && !row.id.toLowerCase().includes(search) && !String(name).toLowerCase().includes(search)) continue;
+			if (!search && !sourceChecks.isLikelySource(object.common, unit)) continue;
 			candidates.push({id: row.id, name, unit, role: object.common.role || '', usedBy: used[row.id] || null});
 			if (candidates.length >= 50) break;
 		}

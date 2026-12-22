@@ -79,6 +79,8 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
 ### __WORK IN PROGRESS__
 * Prices in the instance settings: decimal comma, dot and leading zeros can be typed directly again, e.g. 0,31.
 * A source can use an additional price definition, for example waste water on top of fresh water from the same meter. Both prices keep their own "Valid from" date, the costs are added up ([#1359](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1359)).
+* The wizard no longer suggests rain and other weather data in mm; they can still be found with the search.
+* The "Problems" tab no longer reports text values that contain a valid number.
 
 ### 1.0.0-beta.1 (2026-12-09)
 * Seven widgets for VIS-2: source, value tile, advance payment and forecast, month comparison, overview by utility, total bill and individual consumers. They only show values, settings stay in the instance settings.
