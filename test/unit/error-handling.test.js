@@ -47,6 +47,59 @@ describe('errorHandling', () => {
 	});
 });
 
+describe('errors reported through Sentry', () => {
+	it('logs a lost database, but does not send it to Sentry', () => {
+		const captured = [];
+		const {adapter, logs} = createAdapter({getSentryObject: () => ({captureException: msg => captured.push(msg)})});
+		for (const text of ['DB closed', 'Connection is closed.', 'Reached the max retries per request limit (which is 0). Refer to "maxRetriesPerRequest"']) {
+			adapter.errorHandling('test', new Error(text));
+		}
+		assert.equal(logs.error.length, 3);
+		assert.equal(captured.length, 0);
+	});
+
+	it('does not log a closed database as error while the adapter stops', () => {
+		const {adapter, logs} = createAdapter(null);
+		adapter.statisticsJsonTimers = {};
+		let stopped = false;
+		adapter.onUnload(() => { stopped = true; });
+		adapter.errorHandling('flushStatisticsJson', new Error('DB closed'));
+		adapter.errorHandling('flushStatisticsJson', new Error('boom'));
+		assert.equal(stopped, true);
+		assert.equal(logs.error.length, 1);
+		assert.match(logs.error[0], /boom/);
+	});
+
+	it('ignores a value of a source that was switched off meanwhile', async () => {
+		const captured = [];
+		const {adapter, logs} = createAdapter({getSentryObject: () => ({captureException: msg => captured.push(msg)})});
+		adapter.activeStates = {};
+		await adapter.calculationHandler('meter.0.energy', {val: 1, ts: 1});
+		assert.equal(logs.error.length, 0);
+		assert.equal(captured.length, 0);
+	});
+
+	it('stops the initialisation when the source is switched off meanwhile', async () => {
+		const {adapter, logs} = createAdapter(null);
+		const subscribed = [];
+		adapter.config = {};
+		adapter.unitPriceDef = {unitConfig: {}, pricesConfig: {}};
+		adapter.activeStates = {'meter.0.energy': {stateDetails: {deviceName: 'house', name: 'House'}}};
+		for (const name of ['extendObjectIfChanged', 'initializeCurrentYearPeriodStates', 'initializeYearStatisticsStates', 'doLocalStateCreate', 'localSetObject',
+			'localDeleteState', 'ensureStatisticsJsonState', 'refreshStatisticsJson', 'processPeriodRollover', 'refreshBillingYear', 'refreshForecast']) {
+			adapter[name] = async () => {};
+		}
+		adapter.getForeignStateAsync = async id => {
+			delete adapter.activeStates[id];
+			return {val: 1, ts: 1};
+		};
+		adapter.subscribeForeignStates = id => subscribed.push(id);
+		await adapter.initialize('meter.0.energy');
+		assert.deepEqual(logs.error, []);
+		assert.deepEqual(subscribed, []);
+	});
+});
+
 describe('sender of commands that change data (#1305)', () => {
 	const {adapter} = createAdapter(null);
 	adapter.namespace = 'sourceanalytix.0';

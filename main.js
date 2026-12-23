@@ -49,6 +49,14 @@ function containsExtension(current, extension) {
 	return isDeepStrictEqual(current, extension);
 }
 
+/**
+ * @param {string} message - Error message
+ * @returns {boolean} True when the ioBroker database was closed or not reachable
+ */
+function isConnectionError(message) {
+	return /DB closed|Connection is closed|max retries per request/i.test(message);
+}
+
 class Sourceanalytix extends utils.Adapter {
 	/**
 	 * @param {Partial<utils.AdapterOptions>} [options] - Adapter startup options
@@ -88,6 +96,7 @@ class Sourceanalytix extends utils.Adapter {
 		this.groupNames = null; // Group IDs of the last run, null before the first one
 		this.knownProblems = null; // Problem IDs of the last check, for notifications (#1317)
 		this.forecastBase = {}; // Last year's month archives per source for the year forecast (#151)
+		this.unloading = false; // Set while the adapter stops
 		this.migratingStates = new Set();
 		this.stateBuildQueues = new Map(); // Source state ID -> tail of its serialized configuration builds
 		this.customConfigBackfills = new Map();
@@ -2642,6 +2651,10 @@ class Sourceanalytix extends utils.Adapter {
 
 			// Handle calculation
 			const value = await this.getForeignStateAsync(stateID);
+			if (!this.activeStates[stateID]) {
+				this.log.debug(`[initialize] ${stateID} was switched off during the initialisation`);
+				return;
+			}
 			this.log.debug(`First time calc result after initialising ${stateID}  with value ${JSON.stringify(value)}`);
 			if (value && stateDetails.incrementValues) {
 				// The current value of an increment source was already counted when it arrived (#479)
@@ -2652,9 +2665,13 @@ class Sourceanalytix extends utils.Adapter {
 			}
 
 			// Subscribe state, every state change will trigger calculation now automatically
-			this.subscribeForeignStates(stateID);
+			if (this.activeStates[stateID]) this.subscribeForeignStates(stateID);
 
 		} catch (error) {
+			if (!this.activeStates[stateID]) {
+				this.log.debug(`[initialize] ${stateID} was switched off during the initialisation: ${error}`);
+				return;
+			}
 			this.errorHandling(`[initialize] ${stateID}`, error);
 		}
 	}
@@ -3979,7 +3996,8 @@ class Sourceanalytix extends utils.Adapter {
 			// Check if for some reason calculation handler ist called for an object not initialised
 			if (!activeState){
 
-				this.errorHandling(`calculationHandler`, `Called for non-initialised state ${stateID}`);
+				// The source was switched off while its value was on the way
+				this.log.debug(`[calculationHandler] ${stateID} is not active any more, value ignored`);
 				return;
 			}
 
@@ -4592,8 +4610,15 @@ class Sourceanalytix extends utils.Adapter {
 		const errorStack = error instanceof Error ? error.stack : undefined;
 		const msg = `[${codePart}] error: ${errorMessage}, stack: ${errorStack || 'not available'}`;
 		// Always make the error visible in the ioBroker log, Sentry is only an additional channel.
+		const connectionLost = isConnectionError(errorMessage);
+		if (connectionLost && this.unloading) {
+			// Writes that are still running when the adapter stops hit the closed database
+			this.log.debug(msg);
+			return;
+		}
 		this.log.error(msg);
-		if (disableSentry) return;
+		// A lost ioBroker database is no error of the adapter and only fills Sentry
+		if (disableSentry || connectionLost) return;
 		try {
 			if (this.supportsFeature && this.supportsFeature('PLUGINS')) {
 				const sentryInstance = this.getPluginInstance('sentry');
@@ -5585,6 +5610,7 @@ class Sourceanalytix extends utils.Adapter {
 	 * @param {() => void} callback - Signals that adapter shutdown is complete
 	 */
 	onUnload(callback) {
+		this.unloading = true;
 		try {
 			if (this.resetDayJob) {
 				this.resetDayJob.stop();
