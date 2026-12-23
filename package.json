@@ -4,7 +4,7 @@
   "description": "SourceAnalytix",
   "author": {
     "name": "DutchmanNL",
-    "email": "rdrozda@hotmail.com"
+    "email": "oss@drozmotix.eu"
   },
   "homepage": "https://github.com/DrozmotiX/ioBroker.sourceanalytix",
   "license": "MIT",
@@ -45,7 +45,7 @@
     "@iobroker/eslint-config": "^2.3.4",
     "@iobroker/testing": "^6.3.4",
     "@tsconfig/node22": "^22.0.7",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "typescript": "^5.9.3"
   },
   "overrides": {
