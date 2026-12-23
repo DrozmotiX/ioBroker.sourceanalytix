@@ -168,7 +168,7 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
 ## License
 MIT License
 
-Copyright (c) 2022-2026 DrozmotiX Services B.V.
+Copyright (c) 2022-2026 DrozmotiX Services B.V. <rdrozda@hotmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
