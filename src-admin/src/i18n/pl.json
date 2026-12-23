@@ -357,5 +357,9 @@
     "sa_switchPreviewPower": "Suma %s %s liczy się dalej z nowym punktem danych.",
     "sa_switchDone": "%s używa teraz %s.",
     "sa_err_invalidTarget": "Wybierz inny punkt danych.",
-    "sa_err_alreadySource": "Ten punkt danych jest już źródłem SourceAnalytix."
+    "sa_err_alreadySource": "Ten punkt danych jest już źródłem SourceAnalytix.",
+    "sa_additionalPrice": "Dodatkowa definicja ceny",
+    "sa_additionalPriceHelp": "Druga cena dla tego samego zużycia, na przykład ścieki oprócz wody pitnej. Koszty są sumowane.",
+    "sa_additionalPriceNone": "Brak",
+    "sa_err_additionalPriceMismatch": "Dodatkowa definicja ceny musi mieć tę samą jednostkę i ten sam rodzaj (koszty lub przychody) i być inna."
 }

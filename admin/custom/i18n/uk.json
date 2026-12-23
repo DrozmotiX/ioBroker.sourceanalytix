@@ -357,5 +357,9 @@
     "sa_switchPreviewPower": "Підсумок %s %s продовжується з новою точкою даних.",
     "sa_switchDone": "%s тепер використовує %s.",
     "sa_err_invalidTarget": "Виберіть іншу точку даних.",
-    "sa_err_alreadySource": "Ця точка даних уже є джерелом SourceAnalytix."
+    "sa_err_alreadySource": "Ця точка даних уже є джерелом SourceAnalytix.",
+    "sa_additionalPrice": "Додаткове визначення ціни",
+    "sa_additionalPriceHelp": "Друга ціна для того самого споживання, наприклад водовідведення на додачу до питної води. Витрати додаються.",
+    "sa_additionalPriceNone": "Немає",
+    "sa_err_additionalPriceMismatch": "Додаткове визначення ціни повинно мати ту саму одиницю й той самий тип (витрати або дохід) і бути іншим."
 }

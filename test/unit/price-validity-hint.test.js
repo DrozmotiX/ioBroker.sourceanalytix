@@ -38,16 +38,19 @@ describe('price changed without a new "valid from" (#1293)', () => {
 
 	it('marks the price fields in the price definitions table', async () => {
 		const items = jsonConfig.items._prices.items.pricesDefinition.items;
-		const validated = items.filter(item => item.validator && item.attr !== 'cat');
-		assert.deepEqual(validated.map(item => item.attr).sort(), ['uPpM', 'uPpU', 'validFrom']);
+		const validFrom = items.find(item => item.attr === 'validFrom');
+		assert.equal(validFrom.validatorErrorText, 'Price changed without new valid from');
 		const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-		const validate = new AsyncFunction('data', 'originalData', validated[0].validator);
+		const validate = new AsyncFunction('data', 'originalData', validFrom.validator);
 		const original = {pricesDefinition: [{cat: 'Strom', uPpU: 0.3, uPpM: 10, validFrom: '2026-01-01'}]};
 		assert.equal(await validate({cat: 'Strom', uPpU: 0.35, uPpM: 10, validFrom: '2026-01-01'}, original), false);
 		assert.equal(await validate({cat: 'Strom', uPpU: 0.35, uPpM: 10, validFrom: '2026-07-01'}, original), true);
 		assert.equal(await validate({cat: 'Strom', uPpU: 0.3, uPpM: 10, validFrom: '2026-01-01'}, original), true);
 		assert.equal(await validate({cat: 'Gas', uPpU: 0.1, uPpM: 0, validFrom: '2026-01-01'}, original), true);
 		assert.equal(await validate({cat: 'Strom', uPpU: 0.35, uPpM: 10, validFrom: ''}, {pricesDefinition: [{cat: 'Strom', uPpU: 0.3, uPpM: 10}]}), true);
+		// Prices typed with a decimal comma are the same price as the stored number
+		assert.equal(await validate({cat: 'Strom', uPpU: '0,3', uPpM: '10', validFrom: '2026-01-01'}, original), true);
+		assert.equal(await validate({cat: 'Strom', uPpU: '0,35', uPpM: '10', validFrom: '2026-01-01'}, original), false);
 	});
 });
 

@@ -52,6 +52,7 @@ import {
     type ActionResult,
     type Api,
     type Overview,
+    type PriceDefinition,
     type Problem,
     type Source,
 } from './api';
@@ -211,7 +212,30 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
     }, [source.settings]);
     const ownProblems: Problem[] = overview.problems.filter(problem => problem.source === source.id);
     const prices = overview.priceDefinitions;
+    // A second price for the same consumption needs the same unit and type (#1359)
+    const additionalPricesFor = (name: string): PriceDefinition[] => {
+        const selected = prices.find(price => price.cat === name);
+        return selected
+            ? prices.filter(
+                  price =>
+                      price.cat !== name &&
+                      price.unitType === selected.unitType &&
+                      price.costType === selected.costType,
+              )
+            : [];
+    };
+    const additionalPrices = additionalPricesFor(settings.selectedPrice);
     const set = (key: string, value: unknown): void => setSettings({ ...settings, [key]: value });
+    // An additional price that does not fit the new one is dropped, the adapter would reject it (#1359)
+    const selectPrice = (name: string): void =>
+        setSettings({
+            ...settings,
+            selectedPrice: name,
+            ...(settings.additionalPrice &&
+            !additionalPricesFor(name).some(price => price.cat === settings.additionalPrice)
+                ? { additionalPrice: '' }
+                : {}),
+        });
     const isChanged = (key: string): boolean => settings[key] !== source.settings[key];
     const sourceUnit = source.sourceUnit || source.unit || '';
     const pulseSource = ['piece', 'piece/min'].includes(sourceUnit) && unit !== 'piece';
@@ -422,7 +446,9 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                     />
                     <MetaItem
                         label={t('sa_price')}
-                        value={source.priceDefinition || '–'}
+                        value={
+                            [source.priceDefinition, source.settings.additionalPrice].filter(Boolean).join(' + ') || '–'
+                        }
                     />
                     <MetaItem
                         label={t('sa_lastUpdate')}
@@ -559,7 +585,7 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                                 value={settings.selectedPrice || ''}
                                 error={!!errors.selectedPrice}
                                 helperText={errors.selectedPrice ? t(`sa_err_${errors.selectedPrice}`) : ''}
-                                onChange={e => set('selectedPrice', e.target.value)}
+                                onChange={e => selectPrice(e.target.value)}
                             >
                                 {prices.map(price => (
                                     <MenuItem
@@ -570,6 +596,34 @@ export default function SourceDetail(props: SourceDetailProps): React.JSX.Elemen
                                     </MenuItem>
                                 ))}
                             </TextField>
+                            {additionalPrices.length || settings.additionalPrice ? (
+                                <TextField
+                                    select
+                                    label={t('sa_additionalPrice')}
+                                    value={settings.additionalPrice || ''}
+                                    error={!!errors.additionalPrice}
+                                    helperText={
+                                        errors.additionalPrice
+                                            ? t(`sa_err_${errors.additionalPrice}`)
+                                            : t('sa_additionalPriceHelp')
+                                    }
+                                    onChange={e => set('additionalPrice', e.target.value)}
+                                >
+                                    <MenuItem value="">{t('sa_additionalPriceNone')}</MenuItem>
+                                    {additionalPrices.map(price => (
+                                        <MenuItem
+                                            key={price.cat}
+                                            value={price.cat}
+                                        >
+                                            {`${price.cat} (${price.unitType})`}
+                                        </MenuItem>
+                                    ))}
+                                    {settings.additionalPrice &&
+                                    !additionalPrices.some(price => price.cat === settings.additionalPrice) ? (
+                                        <MenuItem value={settings.additionalPrice}>{settings.additionalPrice}</MenuItem>
+                                    ) : null}
+                                </TextField>
+                            ) : null}
                             <TextField
                                 label={t('sa_sumGroup')}
                                 value={settings.sumGroup || ''}

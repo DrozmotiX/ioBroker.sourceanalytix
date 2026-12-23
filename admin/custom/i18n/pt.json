@@ -357,5 +357,9 @@
     "sa_switchPreviewPower": "O total %s %s continua com o novo ponto de dados.",
     "sa_switchDone": "%s usa agora %s.",
     "sa_err_invalidTarget": "Escolha outro ponto de dados.",
-    "sa_err_alreadySource": "Este ponto de dados já é uma fonte do SourceAnalytix."
+    "sa_err_alreadySource": "Este ponto de dados já é uma fonte do SourceAnalytix.",
+    "sa_additionalPrice": "Definição de preço adicional",
+    "sa_additionalPriceHelp": "Segundo preço para o mesmo consumo, por exemplo águas residuais além da água potável. Os custos são somados.",
+    "sa_additionalPriceNone": "Nenhuma",
+    "sa_err_additionalPriceMismatch": "A definição de preço adicional precisa da mesma unidade e do mesmo tipo (custos ou receitas) e tem de ser diferente."
 }
