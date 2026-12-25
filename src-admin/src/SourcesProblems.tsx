@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { ConfigGeneric, type ConfigGenericProps, type ConfigGenericState } from '@iobroker/json-config';
 
 import SourcesApp from './SourcesApp';

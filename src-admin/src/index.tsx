@@ -1,5 +1,6 @@
 // Preview of the custom components with simulated data (npm start). Not part of the build for the admin.
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Box, CssBaseline, Tab, Tabs, ThemeProvider, createTheme } from '@mui/material';
 import { I18n } from '@iobroker/gui-components';

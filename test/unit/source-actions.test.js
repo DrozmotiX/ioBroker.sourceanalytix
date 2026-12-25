@@ -10,6 +10,7 @@ const {
 	listRecalcPeriods,
 	planAlignMeterReading,
 	planMeterSwap,
+	planPastMeterSwap,
 	summarizeOutputTree,
 } = require('../../lib/source-actions');
 const {calculateHistoricalBasicPriceTotals} = require('../../lib/calculation');
@@ -79,6 +80,55 @@ describe('meter swap', () => {
 	it('rejects an end reading below the known total', () => {
 		assert.equal(planMeterSwap({oldEnd: 4999, newStart: 0, cumulative: 5000}).error, 'oldEndBelowTotal');
 		assert.equal(planMeterSwap({oldEnd: 5000, newStart: -1, cumulative: 5000}).error, 'invalidNewStart');
+	});
+
+	describe('entered after the new meter was already counted (#1371)', () => {
+		// Values of the report: old meter ended at 712 m³ in May, new meter shows 74.73 m³ in December
+		const input = {
+			oldEnd: 712, newStart: 0, previousOffset: 0, rawReading: 74.73, date: '2026-05-12', now: new Date(2026, 11, 25, 9),
+			startValues: {start_day: 74.6435, start_week: 72.5439, start_month: 66.032, start_quarter: 44.635, start_year: 665.4121},
+		};
+		const consumption = plan => Object.fromEntries(Object.entries({...input.startValues, ...plan.startValues})
+			.map(([key, value]) => [key, Number((plan.cumulative - value).toFixed(3))]));
+
+		it('moves the start values of all periods that began after the swap', () => {
+			const plan = planPastMeterSwap(input);
+			assert.ok(plan && !plan.error);
+			assert.equal(plan.cumulative, 786.73);
+			assert.deepEqual(consumption(plan), {start_day: 0.087, start_week: 2.186, start_month: 8.698, start_quarter: 30.095, start_year: 121.318});
+		});
+
+		it('keeps the start value of the day of the swap', () => {
+			const plan = planPastMeterSwap({...input, date: '2026-12-25', rawReading: 0.5, startValues: {start_day: 711, start_week: 705, start_year: 600}});
+			assert.deepEqual(plan && plan.startValues, {});
+			assert.equal(plan && plan.error, undefined);
+		});
+
+		it('asks for the date if it does not match the start values', () => {
+			for (const date of ['2026-12-25', '2026-11-30', undefined]) {
+				const plan = planPastMeterSwap({...input, date});
+				assert.equal(plan && plan.error, 'swapDateMismatch', String(date));
+			}
+		});
+
+		it('moves all start values if the swap was before this year', () => {
+			const startValues = {start_day: 74, start_week: 70, start_month: 66, start_quarter: 44, start_year: 10};
+			const plan = planPastMeterSwap({...input, startValues, date: '2025-05-12'});
+			assert.deepEqual(plan && plan.startValues, {start_day: 786, start_week: 782, start_month: 778, start_quarter: 756, start_year: 722});
+		});
+
+		it('recognizes a new meter that has already counted far by its last change', () => {
+			const startValues = {start_day: 499, start_year: 10};
+			const lateInput = {...input, rawReading: 500, startValues, date: '2025-05-12'};
+			assert.equal(planPastMeterSwap(lateInput), null);
+			const plan = planPastMeterSwap({...lateInput, readingChanged: new Date(2026, 11, 25, 8).getTime()});
+			assert.equal(plan && plan.startValues.start_day, 1211);
+		});
+
+		it('does not touch a device that still shows the old meter', () => {
+			assert.equal(planPastMeterSwap({...input, rawReading: 711.5, readingChanged: new Date(2026, 11, 25).getTime()}), null);
+			assert.equal(planPastMeterSwap({...input, rawReading: null}), null);
+		});
 	});
 
 	it('ignores values of the old meter until the new meter reports', () => {
@@ -283,6 +333,33 @@ describe('instant actions on the adapter', () => {
 		await adapter.handleActionMessage('meterSwap', {source: stateID, oldEnd: 1000, newStart: 0});
 		assert.equal(adapter.activeStates[stateID].pendingMeterSwap, null);
 		assert.equal(calculated, true);
+	});
+
+	it('corrects the running periods when the swap is entered months later (#1371)', async () => {
+		const {adapter, states, objects} = createHarness();
+		addSource(adapter, stateID, {stateUnit: 'kWh'});
+		const now = new Date();
+		const lastYear = `${now.getFullYear() - 1}-06-15`;
+		const activeState = adapter.activeStates[stateID];
+		Object.assign(activeState.calcValues, {cumulativeValue: 74, valueAtDeviceReset: null, start_day: 73, start_week: 70, start_month: 70, start_quarter: 70, start_year: 70});
+		activeState.dynamicCosts = {version: 2, lastReading: 74, lastTs: 1, totals: {priceDay: 1, priceWeek: 1, priceMonth: 1, priceQuarter: 1, priceYear: 1}};
+		adapter.persistDynamicCostMemory = async () => {};
+		states.set(stateID, {val: 74, ts: 1});
+		const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+		const wrongDate = await adapter.handleActionMessage('meterSwap', {source: stateID, oldEnd: 712, newStart: 0, date: today});
+		assert.equal(wrongDate.error, 'swapDateMismatch');
+		assert.equal(activeState.calcValues.cumulativeValue, 74, 'nothing changed');
+
+		const result = await adapter.handleActionMessage('meterSwap', {source: stateID, oldEnd: 712, newStart: 0, date: lastYear});
+		assert.equal(result.ok, true);
+		assert.equal(activeState.calcValues.cumulativeValue, 786);
+		assert.equal(activeState.calcValues.start_day, 785);
+		assert.equal(activeState.pendingMeterSwap, null, 'the readings of the new meter are not ignored');
+		assert.equal(activeState.dynamicCosts.lastReading, 786, 'the jump costs nothing');
+		const custom = objects.get(stateID).common.custom['sourceanalytix.0'];
+		assert.equal(custom.start_year, 782);
+		assert.equal(custom.valueAtDeviceReset, 712);
+		assert.equal(states.get('sourceanalytix.0.house.cumulativeReading').val, 786);
 	});
 
 	it('refuses a meter swap for power sources', async () => {

@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Box, Chip, Paper, Typography, type SxProps, type Theme } from '@mui/material';
 import {
     Bolt,

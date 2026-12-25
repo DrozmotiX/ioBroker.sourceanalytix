@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import {
     Alert,
     Box,
@@ -217,12 +218,40 @@ export function SwapDialog(props: DialogProps): React.JSX.Element {
     const [oldEnd, setOldEnd] = useState(inputNumber(total, 3));
     const [newStart, setNewStart] = useState('0');
     const [date, setDate] = useState(localDate());
+    const [preview, setPreview] = useState<ActionResult | null>(null);
     const action = useAction(props.api);
     const end = parseNum(oldEnd);
     const start = parseNum(newStart);
     const badEnd = end === null || Number.isNaN(end);
     const low = !badEnd && end < total - 1e-9;
     const badStart = start !== null && (Number.isNaN(start) || start < 0);
+    const valid = !badEnd && !low && !badStart;
+
+    // The adapter knows whether the new meter is already being counted (#1371)
+    useEffect(() => {
+        setPreview(null);
+        if (!valid || !props.alive) {
+            return;
+        }
+        let outdated = false;
+        void send(props.api, 'meterSwap', {
+            source: source.id,
+            oldEnd: end,
+            newStart: start || 0,
+            date,
+            dryRun: true,
+        }).then(result => {
+            if (!outdated) {
+                setPreview(result);
+            }
+        });
+        return () => {
+            outdated = true;
+        };
+    }, [oldEnd, newStart, date, props.alive]);
+
+    const dateMismatch = preview?.error === 'swapDateMismatch';
+    const alreadyCounted = !!preview?.startValues && Object.keys(preview.startValues).length > 0;
     return (
         <Dialog
             open
@@ -255,17 +284,25 @@ export function SwapDialog(props: DialogProps): React.JSX.Element {
                         type="date"
                         value={date}
                         onChange={e => setDate(e.target.value)}
+                        error={dateMismatch}
+                        helperText={dateMismatch && preview ? errorText(preview) : ''}
                         slotProps={{ inputLabel: { shrink: true } }}
                     />
                 </Box>
-                {!badEnd && !low && !badStart ? (
+                {valid && !dateMismatch ? (
                     <Alert
                         severity="info"
                         sx={{ mt: 2, ...tabular }}
                     >
-                        {t('sa_swapPreview1', nf(total, 3), nf(end - total, 3), nf(end, 3), unit)}
-                        <br />
-                        {t('sa_swapPreview2', nf(start || 0, 3), unit)}
+                        {alreadyCounted && preview ? (
+                            t('sa_swapPreviewPast', nf(preview.previousCumulative, 3), nf(preview.cumulative, 3), unit)
+                        ) : (
+                            <>
+                                {t('sa_swapPreview1', nf(total, 3), nf(end - total, 3), nf(end, 3), unit)}
+                                <br />
+                                {t('sa_swapPreview2', nf(start || 0, 3), unit)}
+                            </>
+                        )}
                     </Alert>
                 ) : null}
                 {action.error ? (
@@ -282,7 +319,7 @@ export function SwapDialog(props: DialogProps): React.JSX.Element {
                 <Button onClick={() => props.onClose()}>{t('sa_cancel')}</Button>
                 <BoltButton
                     label={t('sa_swapButton')}
-                    disabled={!props.alive || badEnd || low || badStart || action.busy}
+                    disabled={!props.alive || !valid || dateMismatch || action.busy}
                     onClick={async () => {
                         const result = await action.run('meterSwap', {
                             source: source.id,
