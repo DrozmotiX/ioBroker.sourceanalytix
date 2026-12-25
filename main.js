@@ -4735,15 +4735,7 @@ class Sourceanalytix extends utils.Adapter {
 			memory.pendingMeterSwap = null;
 		}
 		// The jump of the total is no consumption: move the cost tracker with it
-		if (this.usesHistoricalCostCalculation(stateID)) {
-			const dynamicCosts = activeState.dynamicCosts || await this.loadDynamicCostMemory(stateID);
-			if (dynamicCosts && dynamicCosts.totals) {
-				activeState.dynamicCosts = dynamicCosts;
-				const lastReading = this.parsePriceValue(dynamicCosts.lastReading);
-				dynamicCosts.lastReading = lastReading === null ? plan.cumulative : lastReading + delta;
-				await this.persistDynamicCostMemory(stateID, dynamicCosts);
-			}
-		}
+		await this.moveCostTracker(stateID, delta, plan.cumulative || 0);
 		await this.persistSourceMemory(stateID, memory);
 		await this.setStateAsync(`${activeState.stateDetails.deviceName}.cumulativeReading`, {val: plan.cumulative, ack: true});
 		this.recordStatisticsValue(stateID, 'cumulativeReading', plan.cumulative);
@@ -4756,12 +4748,30 @@ class Sourceanalytix extends utils.Adapter {
 	}
 
 	/**
+	 * Move the last reading of the cost tracker with a corrected total, so the jump costs nothing.
+	 * @param {string} stateID - Source state ID
+	 * @param {number} delta - Change of the total
+	 * @param {number} total - New total, used if the tracker has no reading yet
+	 */
+	async moveCostTracker(stateID, delta, total) {
+		if (!this.usesHistoricalCostCalculation(stateID)) return;
+		const activeState = this.activeStates[stateID];
+		const dynamicCosts = activeState.dynamicCosts || await this.loadDynamicCostMemory(stateID);
+		if (!dynamicCosts || !dynamicCosts.totals) return;
+		activeState.dynamicCosts = dynamicCosts;
+		const lastReading = this.parsePriceValue(dynamicCosts.lastReading);
+		dynamicCosts.lastReading = lastReading === null ? total : lastReading + delta;
+		await this.persistDynamicCostMemory(stateID, dynamicCosts);
+	}
+
+	/**
 	 * Action "Meter swapped": the total continues from the end reading of the old meter and
-	 * counts on with the new meter from its start reading.
+	 * counts on with the new meter from its start reading. If the new meter was already counted,
+	 * the running periods that began after the swap move with the total (#1371).
 	 * @param {string} stateID - Source state ID
 	 * @param {unknown} oldEnd - Total at the removal of the old meter (calculation unit)
 	 * @param {unknown} newStart - Reading of the new meter at installation (calculation unit)
-	 * @param {unknown} date - Date of the swap (informational)
+	 * @param {unknown} date - Date of the swap
 	 * @param {boolean} dryRun - Only return the preview
 	 * @returns {Promise<object>} Result for the message callback
 	 */
@@ -4778,18 +4788,34 @@ class Sourceanalytix extends utils.Adapter {
 			cumulative: previousCumulative,
 		});
 		if (!plan.valid) return {error: plan.error, message: `Meter swap values are not valid (${plan.error})`, cumulative: previousCumulative};
+		const rawReading = await this.getDeviceReadingInCalculationUnit(stateID);
+		const newMeterStart = (plan.cumulative || 0) - (plan.offset || 0);
+		const deviceState = await this.getForeignStateAsync(stateID);
+		const past = sourceActions.planPastMeterSwap({
+			oldEnd: plan.cumulative || 0,
+			newStart: newMeterStart,
+			previousOffset: calcValues.valueAtDeviceReset,
+			rawReading,
+			readingChanged: deviceState ? deviceState.lc : null,
+			date,
+			startValues: calcValues,
+			now: new Date(),
+		});
+		if (past && past.error) return {error: past.error, message: 'The new meter was already counted on the entered date, please enter the day it was installed', cumulative: previousCumulative};
+		const movedStarts = past ? past.startValues : {};
+		const newMeterCounted = Object.keys(movedStarts).length > 0;
+		const cumulative = past && newMeterCounted ? past.cumulative : plan.cumulative;
 		const result = {
 			ok: true,
 			unit: activeState.stateDetails.useUnit,
 			previousCumulative,
-			cumulative: plan.cumulative,
-			addedConsumption: plan.addedConsumption,
+			cumulative,
+			addedConsumption: newMeterCounted ? 0 : plan.addedConsumption,
 			valueAtDeviceReset: plan.offset,
+			startValues: movedStarts,
 		};
 		if (dryRun) return result;
 
-		const rawReading = await this.getDeviceReadingInCalculationUnit(stateID);
-		const newMeterStart = (plan.cumulative || 0) - (plan.offset || 0);
 		// Last value of the old meter as the device reported it
 		const lastOldMeterReading = previousCumulative - this.getNumberOrDefault(calcValues.valueAtDeviceReset, 0);
 		const pendingMeterSwap = {
@@ -4797,20 +4823,28 @@ class Sourceanalytix extends utils.Adapter {
 			newStart: newMeterStart,
 			date: typeof date === 'string' || typeof date === 'number' ? date : Date.now(),
 		};
-		const deviceShowsNewMeter = rawReading !== null && !sourceActions.isOldMeterReading(rawReading, pendingMeterSwap);
+		const deviceShowsNewMeter = past !== null || (rawReading !== null && !sourceActions.isOldMeterReading(rawReading, pendingMeterSwap));
 		calcValues.valueAtDeviceReset = plan.offset;
-		calcValues.cumulativeValue = plan.cumulative;
+		calcValues.cumulativeValue = cumulative;
+		Object.assign(calcValues, movedStarts);
 		activeState.pendingDeviceReset = null;
 		activeState.confirmedDeviceReset = null;
 		activeState.realignDeviceOffset = false;
 		activeState.pendingMeterSwap = deviceShowsNewMeter ? null : pendingMeterSwap;
+		if (past && 'start_day' in movedStarts) {
+			// The jump of the total is no consumption of today
+			if (activeState.readingGap && Number.isFinite(activeState.readingGap.lastTotal)) activeState.readingGap.lastTotal += past.delta;
+			await this.moveCostTracker(stateID, past.delta, past.cumulative);
+		}
 		await this.persistSourceMemory(stateID, {
+			...movedStarts,
 			valueAtDeviceReset: plan.offset,
 			pendingMeterSwap: activeState.pendingMeterSwap,
 		});
-		await this.setStateAsync(`${activeState.stateDetails.deviceName}.cumulativeReading`, {val: plan.cumulative, ack: true});
-		this.recordStatisticsValue(stateID, 'cumulativeReading', plan.cumulative);
+		await this.setStateAsync(`${activeState.stateDetails.deviceName}.cumulativeReading`, {val: cumulative, ack: true});
+		this.recordStatisticsValue(stateID, 'cumulativeReading', cumulative);
 		this.log.info(`Meter swap for ${stateID} applied: old meter ended at ${plan.cumulative} ${result.unit}, new meter starts at ${newMeterStart}, valueAtDeviceReset ${plan.offset}`);
+		if (newMeterCounted) this.log.info(`The new meter of ${stateID} was already counted: total is now ${cumulative} ${result.unit}, moved start values ${JSON.stringify(movedStarts)}`);
 		if (deviceShowsNewMeter) {
 			const current = await this.getForeignStateAsync(stateID);
 			if (current) await this.calculationHandler(stateID, current);
