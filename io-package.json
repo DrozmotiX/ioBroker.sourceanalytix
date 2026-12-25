@@ -4,17 +4,17 @@
     "version": "1.0.1",
     "news": {
       "1.0.1": {
-        "en": "\"Meter swapped\" can be entered months after the replacement: periods that began after the swap date keep their consumption instead of including the reading of the old meter ([#1371](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)).",
-        "de": "„Zähler getauscht“ kann Monate nach dem Austausch eingegeben werden: In Perioden, die nach dem Wechseldatum beginnen, wird der alte Zählerstand beibehalten ([#1371] (https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)).",
-        "ru": "«Счетчик заменен» можно ввести через несколько месяцев после замены: периоды, начавшиеся после даты замены, сохраняют потребление электроэнергии, а не считывают показания старого счетчика ([#1371] (https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)).",
-        "pt": "O “medidor trocado” pode ser inserido meses após a troca: períodos iniciados após a data de troca mantêm seu consumo em vez de incluir a leitura do medidor antigo ([#1371] (https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)).",
-        "nl": "„Meter verwisseld” kan maanden na de vervanging worden ingevoerd: periodes die zijn begonnen na de omruildatum behouden hun verbruik in plaats van de aflezing van de oude meter mee te nemen ([#1371] (https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)).",
-        "fr": "Le « compteur échangé » peut être saisi des mois après le remplacement : les périodes commençant après la date d'échange indiquent leur consommation au lieu de lire l'ancien compteur ([#1371] (https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)).",
-        "it": "Il «contatore sostituito» può essere inserito mesi dopo la sostituzione: i periodi iniziati dopo la data di scambio mantengono il consumo anziché il vecchio contatore ([#1371] (https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)).",
-        "es": "Se puede introducir «contador cambiado» meses después del cambio: los períodos que comenzaron después de la fecha de canje mantienen su consumo en lugar de incluir la lectura del contador antiguo ([#1371] (https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)).",
-        "pl": "„Wymieniony licznik” można wprowadzić kilka miesięcy po wymianie: okresy rozpoczęte po dacie wymiany zachowują swoje zużycie zamiast uwzględniać odczyt starego licznika ([#1371] (https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)).",
-        "uk": "«Лічильник замінений» можна вводити через кілька місяців після заміни: періоди, що почалися після дати обміну, зберігають своє споживання замість того, щоб включати показання старого лічильника ([#1371] (https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)).",
-        "zh-cn": "“电表交换” 可以在更换后的几个月内输入：在交换日期之后开始的周期将保留其消耗量，而不是包括旧电表的读数（[#1371] (https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)）。"
+        "en": "\"Meter swapped\" can now be entered later, even months after the replacement. Periods that began after the swap keep their correct consumption.",
+        "de": "„Zähler getauscht“ lässt sich jetzt auch nachträglich eintragen, selbst Monate nach dem Tausch. Perioden, die danach begonnen haben, behalten ihren richtigen Verbrauch.",
+        "ru": "«Счётчик заменён» теперь можно указать и позже, даже через несколько месяцев после замены. Периоды, начавшиеся после замены, сохраняют правильное потребление.",
+        "pt": "\"Contador substituído\" pode agora ser registado mais tarde, mesmo meses após a troca. Os períodos iniciados depois da troca mantêm o consumo correto.",
+        "nl": "\"Meter vervangen\" kan nu ook achteraf worden ingevoerd, zelfs maanden na de wissel. Perioden die na de wissel zijn begonnen, behouden hun juiste verbruik.",
+        "fr": "« Compteur remplacé » peut maintenant être saisi après coup, même des mois après le remplacement. Les périodes commencées après le remplacement conservent leur consommation correcte.",
+        "it": "\"Contatore sostituito\" si può ora inserire anche in seguito, persino mesi dopo la sostituzione. I periodi iniziati dopo la sostituzione mantengono il consumo corretto.",
+        "es": "\"Contador cambiado\" ahora se puede introducir más tarde, incluso meses después del cambio. Los periodos que empezaron después del cambio conservan su consumo correcto.",
+        "pl": "„Wymieniono licznik” można teraz wpisać także później, nawet kilka miesięcy po wymianie. Okresy rozpoczęte po wymianie zachowują prawidłowe zużycie.",
+        "uk": "«Лічильник замінено» тепер можна вказати й пізніше, навіть через кілька місяців після заміни. Періоди, що почалися після заміни, зберігають правильне споживання.",
+        "zh-cn": "\"已更换电表\"现在可以事后补录，即使在换表数月之后。换表后开始的周期保持正确的用量。"
       },
       "1.0.0": {
         "en": "Prices can be typed with a decimal comma or dot again, e.g. 0,31.\nA source can use an additional price definition, e.g. waste water on top of fresh water from the same meter.\nThe wizard no longer suggests rain and other weather data.\nFewer false error messages when ioBroker restarts, when a source is switched off and for numbers stored as text.",
