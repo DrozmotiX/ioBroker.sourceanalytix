@@ -76,7 +76,7 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
     Placeholder for the next version (at the beginning of the line):
     ### __WORK IN PROGRESS__
 -->
-### __WORK IN PROGRESS__
+### 1.0.5 (2027-01-01)
 * Settings of a source saved while the adapter starts or a new period begins are no longer lost, they are applied right afterwards.
 * "Delete data" only removes the folder of its own source, also when two datapoints have the same technical ID.
 * Error reports to the developers no longer contain the settings of the source, and its datapoint ID is masked.
@@ -97,14 +97,6 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
 
 ### 1.0.1 (2026-12-25)
 * "Meter swapped" can be entered months after the replacement: periods that began after the swap date keep their consumption instead of including the reading of the old meter ([#1371](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)).
-
-### 1.0.0 (2026-12-23)
-* Prices in the instance settings: decimal comma, dot and leading zeros can be typed directly again, e.g. 0,31.
-* A source can use an additional price definition, for example waste water on top of fresh water from the same meter. Both prices keep their own "Valid from" date, the costs are added up ([#1359](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1359)).
-* The wizard no longer suggests rain and other weather data in mm; they can still be found with the search.
-* A closed ioBroker database, for example during a restart, is no longer reported to Sentry and no longer logged as an error while the adapter stops.
-* Switching a source off while it is being set up no longer causes an error.
-* The "Problems" tab no longer reports text values that contain a valid number.
 
 [Older changelog entries](CHANGELOG_OLD.md)
 

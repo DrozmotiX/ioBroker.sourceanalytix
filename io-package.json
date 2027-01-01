@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "sourceanalytix",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "news": {
       "1.0.5": {
         "en": "Settings of a source saved while the adapter starts or a new period begins are no longer lost, they are applied right afterwards.\n\"Delete data\" only removes the folder of its own source, also when two datapoints have the same technical ID.\nError reports to the developers no longer contain the settings of the source, and its datapoint ID is masked.\nIf the ioBroker database is not ready when the adapter starts, the adapter restarts by itself. Before, it stayed green but did not calculate.",
@@ -93,19 +93,6 @@
         "pl": "SourceAnalytix 1.0 z siedmioma widżetami dla VIS-2: źródło, kafelek wartości, zaliczka i prognoza, porównanie miesięcy, przegląd według mediów, rozliczenie łączne i poszczególni odbiorcy. Nowe od wersji 0.7: miesięczna zaliczka ze zwrotem lub dopłatą, rok rozliczeniowy, prognoza roczna, grupy sumy, eksport CSV, zmiana punktu danych źródła, problemy w info.problems i strona ustawień w 11 językach.",
         "uk": "SourceAnalytix 1.0 із сімома віджетами для VIS-2: джерело, плитка значення, аванс і прогноз, порівняння за місяцями, огляд за ресурсами, загальний розрахунок і окремі споживачі. Також нове з 0.7: щомісячний аванс із поверненням або доплатою, розрахунковий рік, прогноз на рік, групи суми, експорт у CSV, зміна точки даних джерела, проблеми в info.problems і сторінка налаштувань 11 мовами.",
         "zh-cn": "SourceAnalytix 1.0 为 VIS-2 提供七个小部件：数据源、数值卡片、预付款与预测、月度对比、按类别概览、总结算和单个用电设备。自 0.7 起的其他新功能：每月预付款及退款或补缴、结算年度、全年预测、汇总组、CSV 导出、更换数据源的数据点、info.problems 中的问题提示，以及 11 种语言的设置页面。"
-      },
-      "0.7.1": {
-        "en": "Fixed: the settings page did not start in current Admin versions (\"Custom component ... was not started\").",
-        "de": "Behoben: Die Einstellungsseite startete in aktuellen Admin-Versionen nicht („Custom component ... was not started“).",
-        "ru": "Исправлено: страница настроек не запускалась в актуальных версиях Admin («Custom component ... was not started»).",
-        "pt": "Corrigido: a página de configurações não iniciava nas versões atuais do Admin (\"Custom component ... was not started\").",
-        "nl": "Opgelost: de instellingenpagina startte niet in actuele Admin-versies (\"Custom component ... was not started\").",
-        "fr": "Corrigé : la page des paramètres ne démarrait pas dans les versions actuelles d'Admin (« Custom component ... was not started »).",
-        "it": "Corretto: la pagina delle impostazioni non si avviava nelle versioni attuali di Admin (\"Custom component ... was not started\").",
-        "es": "Corregido: la página de configuración no se iniciaba en las versiones actuales de Admin (\"Custom component ... was not started\").",
-        "pl": "Naprawiono: strona ustawień nie uruchamiała się w aktualnych wersjach Admina („Custom component ... was not started”).",
-        "uk": "Виправлено: сторінка налаштувань не запускалася в актуальних версіях Admin («Custom component ... was not started»).",
-        "zh-cn": "已修复：设置页面在当前 Admin 版本中无法启动（“Custom component ... was not started”）。"
       }
     },
     "titleLang": {
