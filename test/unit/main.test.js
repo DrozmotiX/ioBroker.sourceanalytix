@@ -159,6 +159,28 @@ describe('dynamic pricing', () => {
 			assert.equal(parseTariffValidityTimestamp('', 123), 123);
 		});
 
+		it('keeps the day selected in the date picker in every time zone (#1379)', () => {
+			const previous = process.env.TZ;
+			try {
+				// Server time zone, stored value, expected local day
+				for (const [zone, value, day] of [
+					['Europe/Berlin', '2027-01-22T23:00:00.000Z', 23],
+					['Europe/Berlin', '2027-07-22T22:00:00.000Z', 23],
+					['UTC', '2027-01-22T23:00:00.000Z', 23],
+					['America/New_York', '2027-01-23T05:00:00.000Z', 23],
+					['Europe/Berlin', '2027-03-27T23:00:00.000Z', 28],
+					['Europe/Berlin', '2027-10-30T22:00:00.000Z', 31],
+				]) {
+					process.env.TZ = zone;
+					const date = new Date(parseTariffValidityTimestamp(value, 1));
+					assert.deepEqual([date.getDate(), date.getHours(), date.getMinutes()], [day, 0, 0], `${zone} ${value}`);
+				}
+			} finally {
+				if (previous === undefined) delete process.env.TZ;
+				else process.env.TZ = previous;
+			}
+		});
+
 		it('switches tariffs with boolean, contact and configured values', () => {
 			assert.equal(getSelectorPrice(false, 0.2, 0.4), 0.2);
 			assert.equal(getSelectorPrice(true, 0.2, 0.4), 0.4);

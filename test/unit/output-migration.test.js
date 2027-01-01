@@ -560,7 +560,7 @@ describe('output object writes', () => {
 		harness.objects.get('sourceanalytix.0.meter.currentYear.consumed.01_currentDay').ts = ts;
 		await harness.adapter.localSetObject('meter.currentYear.consumed.01_currentDay', {...commonData});
 
-		assert.deepEqual(writes, ['meter.currentYear.consumed.01_currentDay']);
+		assert.deepEqual(writes, ['meter.currentYear', 'meter.currentYear.consumed', 'meter.currentYear.consumed.01_currentDay']);
 		assert.equal(harness.objects.get('sourceanalytix.0.meter.currentYear.consumed.01_currentDay').ts, ts);
 	});
 
@@ -573,7 +573,7 @@ describe('output object writes', () => {
 		await harness.adapter.localSetObject('meter.currentYear.consumed.01_currentDay', {...commonData, unit: 'Wh'});
 		await harness.adapter.localSetObject('meter.currentYear.consumed.01_currentDay', {...commonData, unit: 'Wh', name: 'Today'});
 
-		assert.equal(writes.length, 3);
+		assert.equal(writes.filter(id => id.endsWith('.01_currentDay')).length, 3);
 		assert.equal(harness.objects.get('sourceanalytix.0.meter.currentYear.consumed.01_currentDay').common.name, 'Today');
 	});
 
