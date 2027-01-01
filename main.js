@@ -501,7 +501,7 @@ class Sourceanalytix extends utils.Adapter {
 	warnPriceChangedWithoutNewDate(priceDefinition, kind, storedPrice, configuredPrice, storedValidityTimestamp, requestedValidityTimestamp) {
 		if (storedPrice === null || storedPrice === configuredPrice) return;
 		if (requestedValidityTimestamp === null || requestedValidityTimestamp !== storedValidityTimestamp) return;
-		this.log.warn(`The ${kind} of "${priceDefinition}" changed from ${storedPrice} to ${configuredPrice}, but "Valid from" is still ${new Date(requestedValidityTimestamp).toLocaleDateString()}. The new ${kind} replaces the old one from that date on. If the new ${kind} only applies from a later date, enter the old ${kind} again and save, then enter the new ${kind} together with its own "Valid from" date.`);
+		this.log.warn(`The ${kind} of "${priceDefinition}" changed from ${storedPrice} to ${configuredPrice}, but "Valid from" is still ${new Date(requestedValidityTimestamp).toLocaleDateString()}. The new ${kind} replaces the old one from that date on. If the new ${kind} only applies from a later date, enter the old ${kind} again, tick "I only correct a typo (price or date)" above the table and save. Then reopen the settings and enter the new ${kind} together with its own "Valid from" date.`);
 	}
 
 	/**
