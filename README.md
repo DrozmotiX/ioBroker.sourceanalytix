@@ -76,6 +76,10 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
     Placeholder for the next version (at the beginning of the line):
     ### __WORK IN PROGRESS__
 -->
+### __WORK IN PROGRESS__
+* When a price is dated back with "Valid from", it applies from that day on without a break. Wrong prices stored in between are removed, so "Recalculate costs from date" gives correct costs.
+* A sum group with different units, for example electricity and water, no longer writes a warning every few seconds.
+
 ### 1.0.2 (2027-01-01)
 * "Valid from" in the price table starts on the selected day again, not one day earlier. Dates that were already stored one day early are corrected at the next start ([#1379](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1379)).
 * "Price per month" can be edited again on narrow screens; the delete button no longer covers the field ([#1379](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1379)).

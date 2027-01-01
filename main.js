@@ -93,6 +93,7 @@ class Sourceanalytix extends utils.Adapter {
 		this.statisticsJsonLastValues = {};
 		this.groupSumTimer = null; // Debounces the sums of source groups (#60)
 		this.groupObjects = new Set(); // Group states that already have an object
+		this.groupUnitHints = {}; // Group ID -> sources left out of the consumption sum, as last logged
 		this.groupNames = null; // Group IDs of the last run, null before the first one
 		this.knownProblems = null; // Problem IDs of the last check, for notifications (#1317)
 		this.forecastBase = {}; // Last year's month archives per source for the year forecast (#151)
@@ -552,6 +553,11 @@ class Sourceanalytix extends utils.Adapter {
 		if (storedConfigPrice !== configuredPrice) {
 			this.warnPriceChangedWithoutNewDate(priceDefinition, 'price', storedConfigPrice, configuredPrice, storedValidityTimestamp, requestedValidityTimestamp);
 			effectiveTimestamp = requestedValidityTimestamp === null ? Date.now() : requestedValidityTimestamp;
+			// The configured price replaces everything that was stored for a later time
+			if (history.some(entry => entry.ts > effectiveTimestamp)) {
+				this.priceHistories[priceDefinition] = history.filter(entry => entry.ts <= effectiveTimestamp);
+				await this.persistPriceHistory(priceDefinition);
+			}
 			await this.storeDynamicPriceHistory(priceDefinition, configuredPrice, effectiveTimestamp);
 		} else if (allowMove && requestedValidityTimestamp !== null && requestedValidityTimestamp !== effectiveTimestamp) {
 			const moved = dynamicPricing.moveConfiguredPriceHistoryEntry(
@@ -824,6 +830,10 @@ class Sourceanalytix extends utils.Adapter {
 				? new Date(new Date().getFullYear(), 0, 1).getTime()
 				: Date.now();
 			effectiveTimestamp = requestedValidityTimestamp === null ? defaultTimestamp : requestedValidityTimestamp;
+			if (history.some(entry => entry.ts > effectiveTimestamp)) {
+				this.basicPriceHistories[priceDefinition] = history.filter(entry => entry.ts <= effectiveTimestamp);
+				await this.persistBasicPriceHistory(priceDefinition);
+			}
 			await this.storeBasicPriceHistory(priceDefinition, configuredPrice, effectiveTimestamp);
 		} else if (allowMove && requestedValidityTimestamp !== null && requestedValidityTimestamp !== effectiveTimestamp) {
 			const moved = dynamicPricing.moveConfiguredPriceHistoryEntry(
@@ -1520,7 +1530,12 @@ class Sourceanalytix extends utils.Adapter {
 			}
 			for (const [id, group] of groups) {
 				const {categories, skipped} = groupSums.sumGroup(group.members);
-				if (skipped.length) this.log.warn(`[groups] "${group.name}" adds only sources with the same unit, skipped: ${skipped.join(', ')}`);
+				// A group for an overview may mix units on purpose, so this is said once and not as a warning
+				const hint = skipped.join(', ');
+				if (hint && this.groupUnitHints[id] !== hint) {
+					this.log.info(`[groups] "${group.name}" has sources with different units. Its costs include all sources, its consumption leaves out: ${hint}`);
+				}
+				this.groupUnitHints[id] = hint;
 				await this.ensureGroupObject(`groups.${id}`, 'channel', {name: group.name});
 				for (const [category, entry] of Object.entries(categories)) {
 					await this.ensureGroupObject(`groups.${id}.${category}`, 'channel', {name: category});

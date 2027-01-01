@@ -51,6 +51,7 @@ describe('sum groups across sources (#60)', () => {
 			config: {decimalsQuantity: 3, decimalsCosts: 2},
 			groupObjects: new Set(),
 			groupNames: null,
+			groupUnitHints: {},
 			log: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
 			activeStates: {
 				a: {stateDetails: {sumGroup: 'Haus'}},
@@ -75,5 +76,29 @@ describe('sum groups across sources (#60)', () => {
 		assert.equal(objects['groups.Haus.costs.05_currentYear'].common.unit, '€');
 		assert.equal(objects['groups.Haus'].type, 'channel');
 		assert.deepEqual(deleted, ['groups.Alt']);
+	});
+
+	it('mentions a source with another unit once and still adds its costs', async () => {
+		const adapter = Object.create(Sourceanalytix.prototype);
+		const states = {};
+		const logs = [];
+		Object.assign(adapter, {
+			config: {decimalsQuantity: 3, decimalsCosts: 2},
+			groupObjects: new Set(),
+			groupNames: 'Haus',
+			groupUnitHints: {},
+			log: {info: message => logs.push(message), warn: () => assert.fail('no warning expected')},
+			activeStates: {a: {stateDetails: {sumGroup: 'Haus'}}, water: {stateDetails: {sumGroup: 'Haus'}}},
+			statisticsJsonSnapshots: {a: snapshot('kWh', 1, 10, 2), water: snapshot('m³', 5, 50, 3)},
+			extendObjectIfChanged: async () => {},
+			setStateChangedAsync: async (id, state) => { states[id] = state.val; },
+			errorHandling: (context, error) => { throw error; },
+		});
+		await adapter.writeGroupSums();
+		await adapter.writeGroupSums();
+		assert.equal(logs.length, 1);
+		assert.match(logs[0], /leaves out: water$/);
+		assert.equal(states['groups.Haus.consumed.01_currentDay'], 1);
+		assert.equal(states['groups.Haus.costs.01_currentDay'], 5);
 	});
 });
