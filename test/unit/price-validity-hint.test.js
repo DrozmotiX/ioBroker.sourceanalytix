@@ -36,21 +36,48 @@ describe('price changed without a new "valid from" (#1293)', () => {
 		assert.equal(warnings.length, 1);
 	});
 
-	it('marks the price fields in the price definitions table', async () => {
-		const items = jsonConfig.items._prices.items.pricesDefinition.items;
-		const validFrom = items.find(item => item.attr === 'validFrom');
-		assert.equal(validFrom.validatorErrorText, 'Price changed without new valid from');
+	it('saves price and "valid from" only together, unless a typo is corrected', async () => {
+		const {pricesDefinition, _priceCorrection: correction} = jsonConfig.items._prices.items;
+		const validFrom = pricesDefinition.items.find(item => item.attr === 'validFrom');
+		assert.equal(validFrom.validatorNoSaveOnError, true);
+		// The date picker of the admin does not show the error text, so the checkbox explains it
+		assert.equal(correction.help, validFrom.validatorErrorText);
 		const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-		const validate = new AsyncFunction('data', 'originalData', validFrom.validator);
-		const original = {pricesDefinition: [{cat: 'Strom', uPpU: 0.3, uPpM: 10, validFrom: '2026-01-01'}]};
-		assert.equal(await validate({cat: 'Strom', uPpU: 0.35, uPpM: 10, validFrom: '2026-01-01'}, original), false);
-		assert.equal(await validate({cat: 'Strom', uPpU: 0.35, uPpM: 10, validFrom: '2026-07-01'}, original), true);
-		assert.equal(await validate({cat: 'Strom', uPpU: 0.3, uPpM: 10, validFrom: '2026-01-01'}, original), true);
-		assert.equal(await validate({cat: 'Gas', uPpU: 0.1, uPpM: 0, validFrom: '2026-01-01'}, original), true);
-		assert.equal(await validate({cat: 'Strom', uPpU: 0.35, uPpM: 10, validFrom: ''}, {pricesDefinition: [{cat: 'Strom', uPpU: 0.3, uPpM: 10}]}), true);
-		// Prices typed with a decimal comma are the same price as the stored number
-		assert.equal(await validate({cat: 'Strom', uPpU: '0,3', uPpM: '10', validFrom: '2026-01-01'}, original), true);
-		assert.equal(await validate({cat: 'Strom', uPpU: '0,35', uPpM: '10', validFrom: '2026-01-01'}, original), false);
+		const validate = new AsyncFunction('data', 'originalData', 'globalData', validFrom.validator);
+		const old = {cat: 'Strom', uPpU: 0.3, uPpM: 10, validFrom: '2026-01-01'};
+		const check = (change, before = {}, globalData = {}) => validate({...old, ...before, ...change}, {pricesDefinition: [{...old, ...before}]}, globalData);
+
+		assert.equal(await check({}), true);
+		assert.equal(await check({uPpU: 0.35, validFrom: '2026-07-01'}), true);
+		assert.equal(await check({uPpM: 12, validFrom: '2026-07-01'}), true);
+		assert.equal(await check({uPpU: 0.35}), false, 'only the price');
+		assert.equal(await check({uPpM: 12}), false, 'only the basic price');
+		assert.equal(await check({validFrom: '2026-07-01'}), false, 'only the date');
+		assert.equal(await check({uPpU: 0.35}, {}, {_priceCorrection: true}), true);
+		assert.equal(await check({validFrom: '2026-07-01'}, {}, {_priceCorrection: true}), true);
+
+		assert.equal(await check({cat: 'Gas', uPpU: 0.1}), true, 'new row');
+		assert.equal(await check({uPpU: 0.35}, {validFrom: ''}), true, 'row without a date');
+		assert.equal(await check({validFrom: '2026-07-01'}, {validFrom: undefined}), true, 'first date');
+		// Same values in another notation
+		assert.equal(await check({uPpU: '0,3', uPpM: '10'}), true);
+		assert.equal(await check({validFrom: '2026-01-01T00:00:00.000Z'}), true);
+
+		// The date does not apply to unit prices from a state or tariff selector
+		const selector = {priceSource: 'selector', alternatePrice: 0.2};
+		assert.equal(await check({uPpU: 0.35, alternatePrice: 0.25}, selector), true);
+		assert.equal(await check({uPpM: 12}, selector), false);
+		// A fixed price instead of a price state is a new price
+		assert.equal(await check({priceSource: 'static'}, {priceSource: 'state'}), false);
+	});
+
+	it('explains the rule in all languages', () => {
+		const {_priceCorrection: correction} = jsonConfig.items._prices.items;
+		for (const lang of ['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'uk', 'zh-cn']) {
+			const translations = require(`../../admin/i18n/${lang}.json`);
+			assert.ok(translations[correction.help].includes(translations[correction.label]), lang);
+			assert.ok(translations[correction.help].includes(translations['Valid from']), lang);
+		}
 	});
 });
 
