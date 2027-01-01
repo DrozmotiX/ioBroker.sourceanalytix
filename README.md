@@ -76,12 +76,14 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
     Placeholder for the next version (at the beginning of the line):
     ### __WORK IN PROGRESS__
 -->
-### 1.0.4 (2027-01-01)
-* When only one price of a definition changes, the other one keeps its date after a restart as well. Before, the next start moved it to the new "Valid from", so months without a basic fee or with a wrong price could appear (follow-up to [#1298](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1298)).
-* Price table: price and "Valid from" can only be saved together, so the old price is no longer lost when a new tariff is entered in two steps. To correct a typo, tick "I only correct a typo (price or date)".
+### __WORK IN PROGRESS__
 * Settings of a source saved while the adapter starts or a new period begins are no longer lost, they are applied right afterwards.
 * "Delete data" only removes the folder of its own source, also when two datapoints have the same technical ID.
 * Error reports to the developers no longer contain the settings of the source, and its datapoint ID is masked.
+
+### 1.0.4 (2027-01-01)
+* When only one price of a definition changes, the other one keeps its date after a restart as well. Before, the next start moved it to the new "Valid from", so months without a basic fee or with a wrong price could appear (follow-up to [#1298](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1298)).
+* Price table: price and "Valid from" can only be saved together, so the old price is no longer lost when a new tariff is entered in two steps. To correct a typo, tick "I only correct a typo (price or date)".
 
 ### 1.0.3 (2027-01-01)
 * When a price is dated back with "Valid from", it applies from that day on without a break. Wrong prices stored in between are removed, so "Recalculate costs from date" gives correct costs.
