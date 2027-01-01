@@ -1,4 +1,7 @@
 # Older changes
+## 1.0.0-beta.1 (2026-12-09)
+* Seven widgets for VIS-2: source, value tile, advance payment and forecast, month comparison, overview by utility, total bill and individual consumers. They only show values, settings stay in the instance settings.
+
 ## 1.0.0-beta.0 (2026-12-07)
 * Beta of SourceAnalytix 1.0: last test round before Stable. Please report problems on GitHub.
 * Monthly advance payment per source: shows what has been paid in the running (billing) year and whether a refund or an additional payment is coming ([#3](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/3)).

@@ -76,7 +76,7 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
     Placeholder for the next version (at the beginning of the line):
     ### __WORK IN PROGRESS__
 -->
-### __WORK IN PROGRESS__
+### 1.0.4 (2027-01-01)
 * When only one price of a definition changes, the other one keeps its date after a restart as well. Before, the next start moved it to the new "Valid from", so months without a basic fee or with a wrong price could appear (follow-up to [#1298](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1298)).
 * Price table: price and "Valid from" can only be saved together, so the old price is no longer lost when a new tariff is entered in two steps. To correct a typo, tick "I only correct a typo (price or date)".
 
@@ -99,9 +99,6 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
 * A closed ioBroker database, for example during a restart, is no longer reported to Sentry and no longer logged as an error while the adapter stops.
 * Switching a source off while it is being set up no longer causes an error.
 * The "Problems" tab no longer reports text values that contain a valid number.
-
-### 1.0.0-beta.1 (2026-12-09)
-* Seven widgets for VIS-2: source, value tile, advance payment and forecast, month comparison, overview by utility, total bill and individual consumers. They only show values, settings stay in the instance settings.
 
 [Older changelog entries](CHANGELOG_OLD.md)
 
