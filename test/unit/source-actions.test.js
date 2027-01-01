@@ -436,6 +436,27 @@ describe('instant actions on the adapter', () => {
 		assert.equal(adapter.activeStates[stateID], undefined);
 	});
 
+	it('never deletes the folder of another source that has the same technical ID', async () => {
+		const {adapter, objects} = createHarness();
+		const copyID = 'meter.0.copy';
+		objects.set(copyID, {common: {custom: {'sourceanalytix.0': {enabled: true, outputId: 'house'}}}});
+		adapter.getForeignObjectAsync = async id => objects.get(id) || null;
+		adapter.getObjectAsync = async id => id === 'house' ? {type: 'device', native: {sourceState: stateID}} : null;
+		adapter.getDevicesAsync = async () => [{_id: 'sourceanalytix.0.house', native: {sourceState: stateID}}];
+		/** @type {string[]} */
+		const removed = [];
+		adapter.extendForeignObjectAsync = async (id, extension) => { if (extension.common.custom['sourceanalytix.0'] === null) removed.push(id); };
+		let deleted = null;
+		adapter.deleteOutputTree = async deviceName => { deleted = deviceName; };
+
+		const preview = await adapter.handleActionMessage('deleteSourceData', {source: copyID, dryRun: true});
+		assert.deepEqual([preview.ok, preview.outputId, preview.states], [true, null, 0]);
+		assert.equal((await adapter.handleActionMessage('exportData', {source: copyID})).error, 'outputNotFound');
+		await adapter.handleActionMessage('deleteSourceData', {source: copyID});
+		assert.equal(deleted, null);
+		assert.deepEqual(removed, [copyID]);
+	});
+
 	it('never deletes reserved folders such as the price history (#1305)', async () => {
 		const {adapter} = createHarness();
 		let deleted = null;
