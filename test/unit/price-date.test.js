@@ -33,4 +33,46 @@ describe('stored price dates', () => {
 		assert.equal(states.validity, selected);
 		assert.equal(adapter.priceHistories.Gas[1].ts, selected);
 	});
+
+	const year = new Date().getFullYear();
+	const day = (inYear, month) => new Date(inYear, month - 1, 1).getTime();
+
+	// Prices of a definition whose typing mistake (28 instead of 0.28) was corrected without a date
+	async function configure(price, validFrom, stored = {price: 0.28, validity: day(year, 1)}) {
+		const states = {...stored};
+		const adapter = Object.create(Sourceanalytix.prototype);
+		const stub = {
+			log: {info: () => {}, warn: () => {}},
+			extendObjectAsync: async () => {},
+			getConfiguredPriceStateName: () => 'price',
+			getConfiguredPriceValidityStateName: () => 'validity',
+			getConfiguredBasicPriceStateName: () => 'price',
+			getConfiguredBasicPriceValidityStateName: () => 'validity',
+			getStateAsync: async id => ({val: states[id]}),
+			setStateChangedAsync: async (id, state) => { states[id] = state.val; },
+			persistPriceHistory: async () => {},
+			persistBasicPriceHistory: async () => {},
+		};
+		const history = () => [
+			{ts: day(year - 1, 1), price: 0.28}, {ts: day(year - 1, 12), price: 28}, {ts: day(year, 1), price: 0.28},
+		];
+		Object.assign(adapter, stub, {priceHistories: {Strom: history()}, basicPriceHistories: {Strom: history()}});
+		await adapter.storeConfiguredPrice('Strom', price, validFrom);
+		Object.assign(states, stored);
+		await adapter.storeConfiguredBasicPrice('Strom', price, validFrom);
+		assert.deepEqual(adapter.basicPriceHistories.Strom, adapter.priceHistories.Strom);
+		return adapter.priceHistories.Strom;
+	}
+
+	it('removes wrong prices in between when a price is dated back', async () => {
+		assert.deepEqual(await configure(0.28, `${year - 2}-01-01`), [{ts: day(year - 2, 1), price: 0.28}]);
+	});
+
+	it('lets a changed price apply from its date on, whatever was stored later', async () => {
+		assert.deepEqual(await configure(0.3, `${year - 1}-06-01`), [{ts: day(year - 1, 1), price: 0.28}, {ts: day(year - 1, 6), price: 0.3}]);
+	});
+
+	it('keeps earlier prices when a price is dated forward', async () => {
+		assert.deepEqual(await configure(0.28, `${year}-02-01`), [{ts: day(year - 1, 1), price: 0.28}, {ts: day(year - 1, 12), price: 28}, {ts: day(year, 2), price: 0.28}]);
+	});
 });
