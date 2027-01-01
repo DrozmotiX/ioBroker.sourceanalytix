@@ -42,6 +42,16 @@
       "type": "panel",
       "label": "Price definitions",
       "items": {
+        "_priceCorrection": {
+          "type": "checkbox",
+          "label": "I only correct a typo (price or date)",
+          "help": "Change price and valid from together",
+          "xs": 12,
+          "sm": 12,
+          "md": 12,
+          "lg": 12,
+          "xl": 12
+        },
         "pricesDefinition": {
           "type": "table",
           "label": "Prices configuration table",
@@ -206,8 +216,9 @@
               "attr": "validFrom",
               "title": "Valid from",
               "width": "13%",
-              "validator": "const n = v => Number(String(v ?? '').trim().replace(',', '.')); const o = ((originalData && originalData.pricesDefinition) || []).find(r => r && r.cat === data.cat); return !o || !o.validFrom || o.validFrom !== data.validFrom || (n(o.uPpU) === n(data.uPpU) && n(o.uPpM) === n(data.uPpM))",
-              "validatorErrorText": "Price changed without new valid from"
+              "validator": "const n = v => Number(String(v ?? '').trim().replace(',', '.')); const day = v => new Date(v || 0).getTime(); const fixed = r => !r.priceSource || r.priceSource === 'static'; const o = ((originalData && originalData.pricesDefinition) || []).find(r => r && r.cat === data.cat); if (!o || !o.validFrom || (globalData && globalData._priceCorrection)) return true; const price = n(o.uPpM) !== n(data.uPpM) || (fixed(data) && (!fixed(o) || n(o.uPpU) !== n(data.uPpU))); return price === (day(o.validFrom) !== day(data.validFrom))",
+              "validatorErrorText": "Change price and valid from together",
+              "validatorNoSaveOnError": true
             },
             {
               "type": "text",
