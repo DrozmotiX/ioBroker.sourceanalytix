@@ -51,10 +51,10 @@ function containsExtension(current, extension) {
 
 /**
  * @param {string} message - Error message
- * @returns {boolean} True when the ioBroker database was closed or not reachable
+ * @returns {boolean} True when the ioBroker database was closed, not reachable or not ready yet
  */
 function isConnectionError(message) {
-	return /DB closed|Connection is closed|max retries per request/i.test(message);
+	return /DB closed|Connection is closed|max retries per request|Cannot find (view|search) "/i.test(message);
 }
 
 class Sourceanalytix extends utils.Adapter {
@@ -238,6 +238,11 @@ class Sourceanalytix extends utils.Adapter {
 
 		} catch (error) {
 			this.errorHandling('[onReady]', error);
+			// Without its sources the adapter would stay green but never calculate, so start again
+			if (!this.unloading && isConnectionError(error instanceof Error ? error.message : String(error))) {
+				this.log.warn('The ioBroker database was not ready during the start, SourceAnalytix restarts in about a minute');
+				this.setTimeout(() => this.restart(), 30000);
+			}
 		}
 
 	}

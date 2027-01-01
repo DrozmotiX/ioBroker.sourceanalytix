@@ -80,6 +80,7 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
 * Settings of a source saved while the adapter starts or a new period begins are no longer lost, they are applied right afterwards.
 * "Delete data" only removes the folder of its own source, also when two datapoints have the same technical ID.
 * Error reports to the developers no longer contain the settings of the source, and its datapoint ID is masked.
+* If the ioBroker database is not ready when the adapter starts, the adapter restarts by itself. Before, it stayed green but did not calculate.
 
 ### 1.0.4 (2027-01-01)
 * When only one price of a definition changes, the other one keeps its date after a restart as well. Before, the next start moved it to the new "Valid from", so months without a basic fee or with a wrong price could appear (follow-up to [#1298](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1298)).
