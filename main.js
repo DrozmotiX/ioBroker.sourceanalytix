@@ -509,7 +509,7 @@ class Sourceanalytix extends utils.Adapter {
 	 * @param {string} priceDefinition - Price definition category
 	 * @param {number} configuredPrice - Price from adapter settings
 	 * @param {unknown} validFrom - Optional effective date
-	 * @param {boolean} [allowMove] - Move the history entry of an unchanged price to a new date; false when another price of the definition changed (#1298)
+	 * @param {boolean} [allowMove] - Move the history entry of an unchanged price to a new date, see getMovablePrices
 	 */
 	async storeConfiguredPrice(priceDefinition, configuredPrice, validFrom, allowMove = true) {
 		const stateName = this.getConfiguredPriceStateName(priceDefinition);
@@ -554,8 +554,9 @@ class Sourceanalytix extends utils.Adapter {
 			this.warnPriceChangedWithoutNewDate(priceDefinition, 'price', storedConfigPrice, configuredPrice, storedValidityTimestamp, requestedValidityTimestamp);
 			effectiveTimestamp = requestedValidityTimestamp === null ? Date.now() : requestedValidityTimestamp;
 			// The configured price replaces everything that was stored for a later time
-			if (history.some(entry => entry.ts > effectiveTimestamp)) {
-				this.priceHistories[priceDefinition] = history.filter(entry => entry.ts <= effectiveTimestamp);
+			const changedFrom = effectiveTimestamp;
+			if (history.some(entry => entry.ts > changedFrom)) {
+				this.priceHistories[priceDefinition] = history.filter(entry => entry.ts <= changedFrom);
 				await this.persistPriceHistory(priceDefinition);
 			}
 			await this.storeDynamicPriceHistory(priceDefinition, configuredPrice, effectiveTimestamp);
@@ -575,6 +576,64 @@ class Sourceanalytix extends utils.Adapter {
 		}
 		await this.setStateChangedAsync(stateName, {val: configuredPrice, ack: true});
 		if (effectiveTimestamp !== null) await this.setStateChangedAsync(validityStateName, {val: effectiveTimestamp, ack: true});
+	}
+
+	/**
+	 * @param {string} priceDefinition - Price definition category
+	 * @returns {string} State which remembers the last processed "valid from" date, 0 without a date
+	 */
+	getConfiguredDateStateName(priceDefinition) {
+		return `priceDefinitions.${priceDefinition.toString().replace(/[^a-zA-Z0-9_-]/g, '_')}.configuredValidFrom`;
+	}
+
+	/**
+	 * Which history entries follow a corrected "valid from" date. Unit price and basic price share
+	 * the date, so an entry only follows when the date itself changed and the entry belonged to the
+	 * date before; otherwise a restart would move the price that had not changed (#1298).
+	 * @param {string} priceDefinition - Price definition category
+	 * @param {unknown} validFrom - Configured date
+	 * @param {boolean} priceChanged - One of both prices changed, so the date belongs to that change
+	 * @param {boolean} hasStaticPrice - Whether the unit price comes from the settings
+	 * @returns {Promise<{unit: boolean, basic: boolean}>} Entries that may move
+	 */
+	async getMovablePrices(priceDefinition, validFrom, priceChanged, hasStaticPrice) {
+		const read = async id => {
+			const state = await this.getStateAsync(id);
+			return state ? this.parsePriceValue(state.val) : null;
+		};
+		const dateStateName = this.getConfiguredDateStateName(priceDefinition);
+		const hasDate = validFrom !== null && validFrom !== undefined && validFrom !== '';
+		// An invalid date is handled like no date, so it cannot differ at every start
+		const requested = hasDate ? dynamicPricing.parseTariffValidityTimestamp(validFrom, 0) : 0;
+		const last = await read(dateStateName);
+		const unit = hasStaticPrice ? await read(this.getConfiguredPriceValidityStateName(priceDefinition)) : null;
+		const basic = await read(this.getConfiguredBasicPriceValidityStateName(priceDefinition));
+		const latest = Math.max(unit || 0, basic || 0);
+
+		const mayMove = effective => {
+			if (priceChanged || !requested) return false;
+			if (effective === null) return true;
+			// First start that remembers the date: only the one-day correction of #1379
+			if (last === null) return Math.abs(requested - effective) <= 25 * 60 * 60 * 1000;
+			if (requested === last) return false;
+			// A date added later belongs to the latest change; dated back, it covers both prices
+			if (last === 0) return requested < effective || effective === latest;
+			return effective === last;
+		};
+
+		await this.extendObjectAsync(dateStateName, {
+			type: 'state',
+			common: {
+				name: `Configured valid from ${priceDefinition}`,
+				type: 'number',
+				role: 'value.time',
+				read: true,
+				write: false,
+			},
+			native: {priceDefinition},
+		});
+		await this.setStateChangedAsync(dateStateName, {val: requested, ack: true});
+		return {unit: mayMove(unit), basic: mayMove(basic)};
 	}
 
 	/**
@@ -782,7 +841,7 @@ class Sourceanalytix extends utils.Adapter {
 	 * @param {string} priceDefinition - Price definition category
 	 * @param {number} configuredPrice - Monthly basic price from adapter settings
 	 * @param {unknown} validFrom - Optional effective date for the tariff
-	 * @param {boolean} [allowMove] - Move the history entry of an unchanged price to a new date; false when another price of the definition changed (#1298)
+	 * @param {boolean} [allowMove] - Move the history entry of an unchanged price to a new date, see getMovablePrices
 	 */
 	async storeConfiguredBasicPrice(priceDefinition, configuredPrice, validFrom, allowMove = true) {
 		const stateName = this.getConfiguredBasicPriceStateName(priceDefinition);
@@ -830,8 +889,9 @@ class Sourceanalytix extends utils.Adapter {
 				? new Date(new Date().getFullYear(), 0, 1).getTime()
 				: Date.now();
 			effectiveTimestamp = requestedValidityTimestamp === null ? defaultTimestamp : requestedValidityTimestamp;
-			if (history.some(entry => entry.ts > effectiveTimestamp)) {
-				this.basicPriceHistories[priceDefinition] = history.filter(entry => entry.ts <= effectiveTimestamp);
+			const changedFrom = effectiveTimestamp;
+			if (history.some(entry => entry.ts > changedFrom)) {
+				this.basicPriceHistories[priceDefinition] = history.filter(entry => entry.ts <= changedFrom);
 				await this.persistBasicPriceHistory(priceDefinition);
 			}
 			await this.storeBasicPriceHistory(priceDefinition, configuredPrice, effectiveTimestamp);
@@ -1677,9 +1737,10 @@ class Sourceanalytix extends utils.Adapter {
 				// belongs to that change and must not move the history entry of the other one (#1298)
 				const staticUnitPrice = priceSource === 'static' ? configuredUnitPrice : null;
 				const priceChanged = await this.hasConfiguredPriceChanged(priceConfig.cat, staticUnitPrice, basicPrice);
-				await this.storeConfiguredBasicPrice(priceConfig.cat, basicPrice, priceConfig.validFrom, !priceChanged);
+				const mayMove = await this.getMovablePrices(priceConfig.cat, priceConfig.validFrom, priceChanged, staticUnitPrice !== null);
+				await this.storeConfiguredBasicPrice(priceConfig.cat, basicPrice, priceConfig.validFrom, mayMove.basic);
 				if (priceSource === 'static' && configuredUnitPrice !== null) {
-					await this.storeConfiguredPrice(priceConfig.cat, configuredUnitPrice, priceConfig.validFrom, !priceChanged);
+					await this.storeConfiguredPrice(priceConfig.cat, configuredUnitPrice, priceConfig.validFrom, mayMove.unit);
 					unitPrice = await this.getDynamicPriceForTimestamp(priceConfig.cat, Date.now(), configuredUnitPrice);
 				} else if (priceSource !== 'static') {
 					if (priceState) {
