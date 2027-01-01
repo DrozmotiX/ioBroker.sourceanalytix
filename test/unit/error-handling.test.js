@@ -70,6 +70,29 @@ describe('errors reported through Sentry', () => {
 		assert.equal(captured.length, 0);
 	});
 
+	it('restarts when the database is not ready during the start, but not after other errors', async () => {
+		for (const [text, restarts] of [['Cannot find view "system"', 1], ['Cannot find search "custom" in "system"', 1], ['boom', 0]]) {
+			const captured = [];
+			const {adapter, logs} = createAdapter({getSentryObject: () => ({captureException: msg => captured.push(msg)})});
+			const timers = [];
+			let restarted = 0;
+			adapter.getForeignObjectAsync = async () => null;
+			adapter.definitionLoader = async () => {};
+			adapter.refreshDates = async () => {};
+			adapter.subscribeForeignObjects = () => {};
+			adapter.getObjectViewAsync = async () => { throw new Error(String(text)); };
+			adapter.setTimeout = (callback, delay) => timers.push({callback, delay});
+			adapter.restart = () => restarted++;
+			await adapter.onReady();
+			for (const timer of timers) timer.callback();
+			assert.equal(restarted, restarts);
+			assert.deepEqual(timers.map(timer => timer.delay), restarts ? [30000] : []);
+			assert.equal(logs.error.length, 1);
+			assert.equal(captured.length, restarts ? 0 : 1);
+			assert.equal(adapter.calcBlock, true);
+		}
+	});
+
 	it('does not log a closed database as error while the adapter stops', () => {
 		const {adapter, logs} = createAdapter(null);
 		adapter.statisticsJsonTimers = {};
