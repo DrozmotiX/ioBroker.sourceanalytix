@@ -76,6 +76,11 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
     Placeholder for the next version (at the beginning of the line):
     ### __WORK IN PROGRESS__
 -->
+### __WORK IN PROGRESS__
+* "Valid from" in the price table starts on the selected day again, not one day earlier. Dates that were already stored one day early are corrected at the next start ([#1379](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1379)).
+* "Price per month" can be edited again on narrow screens; the delete button no longer covers the field ([#1379](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1379)).
+* All states have a folder above them in the object tree, existing years included ([#1375](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1375)).
+
 ### 1.0.1 (2026-12-25)
 * "Meter swapped" can be entered months after the replacement: periods that began after the swap date keep their consumption instead of including the reading of the old meter ([#1371](https://github.com/DrozmotiX/ioBroker.sourceanalytix/issues/1371)).
 

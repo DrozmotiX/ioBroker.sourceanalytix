@@ -30,6 +30,12 @@ describe('price fields accept decimal comma and leading zeros', () => {
 		}
 	});
 
+	it('has no clear button, which would cover the whole field in the narrow table (#1379)', () => {
+		for (const attr of priceFields) {
+			assert.equal(items.find(entry => entry.attr === attr).noClearButton, true, attr);
+		}
+	});
+
 	it('translates the error text in all languages', () => {
 		const item = items.find(entry => entry.attr === 'uPpU');
 		for (const lang of languages) {

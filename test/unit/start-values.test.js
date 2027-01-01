@@ -138,7 +138,7 @@ describe('current total for the dialog (#1267)', () => {
 
 	it('warns at start about start values that produce negative values', () => {
 		const {adapter, logs} = createAdapter();
-		adapter.warnAboutStartValues('meter.0.energy', {start_day: 600, start_year: 100}, 510);
+		adapter.warnAboutStartValues('meter.0.energy', {start_day: 600}, 510);
 		assert.equal(logs.warn.length, 1);
 		assert.match(logs.warn[0], /Start value day \(600\) of meter\.0\.energy is larger than the current total 510/);
 	});

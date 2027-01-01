@@ -196,6 +196,7 @@ class Sourceanalytix extends utils.Adapter {
 				count = count + 1;
 			}
 
+			await this.repairFolders();
 			this.logSharedBasicRates();
 			// Also removes groups that no source uses any more (#60)
 			this.scheduleGroupSums();
@@ -3927,8 +3928,41 @@ class Sourceanalytix extends utils.Adapter {
 	async extendObjectIfChanged(id, extension) {
 		const current = await this.getObjectAsync(id);
 		if (current && containsExtension(current, extension)) return false;
+		if (!current) {
+			for (const parent of stateNames.getParentFolderIds(id)) {
+				if (!await this.getObjectAsync(parent)) await this.createFolder(parent);
+			}
+		}
 		await this.extendObjectAsync(id, extension);
 		return true;
+	}
+
+	/**
+	 * @param {string} id - Folder ID relative to this adapter instance
+	 */
+	async createFolder(id) {
+		await this.extendObjectAsync(id, stateNames.getFolderObject(id));
+	}
+
+	/**
+	 * Add missing folders above existing states, also in archived years, and remove folders
+	 * that lost all their states (#1375).
+	 */
+	async repairFolders() {
+		try {
+			const prefix = `${this.namespace}.`;
+			const result = await this.getObjectListAsync({startkey: prefix, endkey: `${prefix}\u9999`});
+			const objects = ((result && result.rows) || []).map(row => ({
+				id: row.id.slice(prefix.length),
+				type: row.value ? row.value.type : undefined,
+			}));
+			const {missing, empty} = stateNames.compareFolders(objects);
+			for (const id of missing) await this.createFolder(id);
+			for (const id of empty) await this.delObjectAsync(id);
+			if (missing.length) this.log.info(`Added ${missing.length} missing folders to the object tree`);
+		} catch (error) {
+			this.errorHandling('[repairFolders]', error);
+		}
 	}
 
 	/**
