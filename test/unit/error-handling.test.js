@@ -39,6 +39,18 @@ describe('errorHandling', () => {
 		assert.equal(captured.length, 1);
 	});
 
+	it('keeps IDs and settings of the sources out of Sentry, but in the log', () => {
+		const captured = [];
+		const {adapter, logs} = createAdapter({getSentryObject: () => ({captureException: msg => captured.push(msg)})});
+		adapter.activeStates = {'meter.0.kitchen': {stateDetails: {deviceName: 'my_kitchen', alias: 'Kitchen Smith'}}};
+		const error = new Error('Cannot write my_kitchen.total of meter.0.kitchen or hm.1.cellar');
+		adapter.errorHandling('[calculationHandler] meter.0.kitchen hm.1.cellar', error, 'config {"alias":"Kitchen Smith"}');
+		assert.match(logs.error[0], /meter\.0\.kitchen/);
+		assert.match(logs.error[0], /Kitchen Smith/);
+		assert.match(captured[0], /^\[calculationHandler\] error: Cannot write <id>\.total of <id> or <id>, stack: +at /);
+		assert.doesNotMatch(captured[0], /kitchen|cellar|Smith/i);
+	});
+
 	it('still logs the error when sending to Sentry fails', () => {
 		const {adapter, logs} = createAdapter({getSentryObject: () => { throw new Error('no sentry'); }});
 		adapter.errorHandling('test', new Error('boom'));

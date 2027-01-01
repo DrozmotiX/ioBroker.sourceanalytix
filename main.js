@@ -88,6 +88,7 @@ class Sourceanalytix extends utils.Adapter {
 		this.rolloverRunning = false; // Guard against concurrent rollovers
 		this.queueStateChanges = false; // Buffer source values while a rollover blocks the calculations (#1270)
 		this.queuedStateChanges = [];
+		this.pendingObjectChanges = new Set(); // Sources whose settings changed while the calculations were blocked
 		this.statisticsJsonSnapshots = {};
 		this.statisticsJsonTimers = {};
 		this.statisticsJsonLastValues = {};
@@ -135,6 +136,10 @@ class Sourceanalytix extends utils.Adapter {
 
 			// Store current data/time information to memory
 			await this.refreshDates();
+
+			// Subscribe on all foreign objects to detect (de)activation of sourceanalytix enabled states.
+			// Changes during the start are remembered and applied once the calculations are released.
+			this.subscribeForeignObjects('*');
 
 			// Get all objects with custom configuration items
 			const customStateArray = await this.getObjectViewAsync('system', 'custom', {});
@@ -209,9 +214,6 @@ class Sourceanalytix extends utils.Adapter {
 			// Start Daily reset function by cron job
 			await this.resetStartValues();
 
-			// Subscribe on all foreign objects to detect (de)activation of sourceanalytix enabled states
-			this.subscribeForeignObjects('*');
-
 			// Enable all calculations with timeout of 500 ms
 			if (this.calcBlockTimer) {
 				this.clearTimeout(this.calcBlockTimer);
@@ -219,6 +221,7 @@ class Sourceanalytix extends utils.Adapter {
 			}
 			this.calcBlockTimer = this.setTimeout(() => {
 				this.calcBlock = false;
+				void this.replayPendingObjectChanges();
 			}, 500);
 
 			if (totalFailedStates > 0) {
@@ -2812,7 +2815,12 @@ class Sourceanalytix extends utils.Adapter {
 				return;
 			}
 		}
-		if (this.calcBlock) return; // cancel operation if calculation block is activate
+		if (this.calcBlock) {
+			// Settings saved during the start or a rollover are applied afterwards, not dropped
+			const hasSettings = !!(obj && obj.common && obj.common.custom && obj.common.custom[this.namespace]);
+			if (hasSettings || this.activeStates[id] || this.sourceObjectSnapshots.has(id)) this.pendingObjectChanges.add(id);
+			return;
+		}
 		try {
 			const stateID = id;
 			const previousSnapshot = this.sourceObjectSnapshots.get(stateID);
@@ -2877,6 +2885,24 @@ class Sourceanalytix extends utils.Adapter {
 		} catch (error) {
 			// Send code failure to sentry
 			this.errorHandling(`[onObjectChange] ${id}`, error);
+		}
+	}
+
+	/**
+	 * Apply the settings that changed while the calculations were blocked. The object is read again,
+	 * so several changes of one source are applied once, with the latest settings.
+	 */
+	async replayPendingObjectChanges() {
+		const ids = [...this.pendingObjectChanges];
+		this.pendingObjectChanges.clear();
+		for (const id of ids) {
+			try {
+				// A rollover that started meanwhile blocks again; onObjectChange then remembers the source once more
+				const object = /** @type {ioBroker.Object | null | undefined} */ (await this.getForeignObjectAsync(id));
+				await this.onObjectChange(id, object);
+			} catch (error) {
+				this.errorHandling(`[replayPendingObjectChanges] ${id}`, error);
+			}
 		}
 	}
 
@@ -3631,6 +3657,7 @@ class Sourceanalytix extends utils.Adapter {
 			if (!this.rolloverRunning) {
 				this.calcBlock = false;
 				this.queueStateChanges = false;
+				void this.replayPendingObjectChanges();
 			}
 		}
 	}
@@ -4483,7 +4510,7 @@ class Sourceanalytix extends utils.Adapter {
 
 
 		} catch (error) {
-			this.errorHandling(`[calculationHandler] ${stateID} with config ${JSON.stringify(activeState)}`, error);
+			this.errorHandling(`[calculationHandler] ${stateID}`, error, `config ${JSON.stringify(activeState)}`);
 		}
 
 	}
@@ -4714,11 +4741,12 @@ class Sourceanalytix extends utils.Adapter {
 	/**
 	 * @param {string} codePart - Message prefix
 	 * @param {unknown} error - Error to report
+	 * @param {string} [logDetails] - Details for the ioBroker log only, never sent to Sentry
 	 */
-	errorHandling(codePart, error) {
+	errorHandling(codePart, error, logDetails) {
 		const errorMessage = error instanceof Error ? error.message : String(error);
 		const errorStack = error instanceof Error ? error.stack : undefined;
-		const msg = `[${codePart}] error: ${errorMessage}, stack: ${errorStack || 'not available'}`;
+		const msg = `[${codePart}] error: ${errorMessage}, stack: ${errorStack || 'not available'}${logDetails ? `, ${logDetails}` : ''}`;
 		// Always make the error visible in the ioBroker log, Sentry is only an additional channel.
 		const connectionLost = isConnectionError(errorMessage);
 		if (connectionLost && this.unloading) {
@@ -4733,13 +4761,37 @@ class Sourceanalytix extends utils.Adapter {
 			if (this.supportsFeature && this.supportsFeature('PLUGINS')) {
 				const sentryInstance = this.getPluginInstance('sentry');
 				if (sentryInstance) {
-					sentryInstance.getSentryObject().captureException(msg);
+					sentryInstance.getSentryObject().captureException(this.getSentryMessage(codePart, errorMessage, errorStack));
 					this.log.info('Error sent to Sentry, thank you for collaborating!');
 				}
 			}
 		} catch (sentryError) {
 			this.log.debug(`[errorHandling] Could not send error to Sentry: ${sentryError instanceof Error ? sentryError.message : String(sentryError)}`);
 		}
+	}
+
+	/**
+	 * Error text for Sentry: only the function name of the message prefix, and the IDs of the sources
+	 * and their output folders are masked, so no names of the user's installation leave it.
+	 * @param {string} codePart - Message prefix, such as "[initialize] meter.0.power"
+	 * @param {string} errorMessage - Error message
+	 * @param {string | undefined} errorStack - Error stack
+	 * @returns {string} Text to send
+	 */
+	getSentryMessage(codePart, errorMessage, errorStack) {
+		const functionName = /^\[[^\]]+\]/.exec(codePart);
+		const ids = Object.entries(this.activeStates || {}).flatMap(([stateID, activeState]) =>
+			[stateID, activeState && activeState.stateDetails ? activeState.stateDetails.deviceName : '']);
+		// The prefix can name a source that is not active (yet)
+		ids.push(...codePart.replace(/^\[[^\]]+\]/, '').split(/\s+/).filter(part => part.includes('.')));
+		// Longest first, so an ID that contains a shorter one is masked completely
+		let message = errorMessage;
+		for (const id of ids.filter(entry => entry && entry.length > 2).sort((a, b) => b.length - a.length)) {
+			message = message.split(id).join('<id>');
+		}
+		// The stack repeats the message, so only its code lines are sent
+		const codeLines = (errorStack || '').split('\n').filter(line => /^\s+at /.test(line)).join('\n');
+		return `${functionName ? functionName[0] : '[unknown]'} error: ${message}, stack: ${codeLines || 'not available'}`;
 	}
 
 	/**
@@ -5277,7 +5329,11 @@ class Sourceanalytix extends utils.Adapter {
 			const sourceObject = await this.getForeignObjectAsync(sourceId);
 			const custom = sourceObject && sourceObject.common && sourceObject.common.custom && sourceObject.common.custom[this.namespace];
 			deviceName = custom && custom.outputId ? outputId.resolveOutputId(custom.outputId, sourceId) : null;
-			if (!deviceName) {
+			// The configured technical ID can belong to another source, for example after an import or a
+			// script copied the settings. Its folder must never be deleted or exported with this source
+			const configuredFolder = deviceName ? await this.getObjectAsync(deviceName) : null;
+			const owner = configuredFolder && configuredFolder.native && configuredFolder.native.sourceState;
+			if (!deviceName || (owner && owner !== sourceId)) {
 				const devices = await this.getDevicesAsync();
 				const device = devices.find(entry => entry.native && entry.native.sourceState === sourceId);
 				deviceName = device ? device._id.split('.').pop() || null : null;
