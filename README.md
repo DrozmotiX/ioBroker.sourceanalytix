@@ -80,6 +80,7 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
 ### **WORK IN PROGRESS**
 
 - (@Apollon77) Revised all texts and the translations
+- (@DutchmanNL) Log messages name the options as on the settings page, and a source without a value shows "Last update: never"
 
 ### 1.0.5 (2027-01-01)
 * Settings of a source saved while the adapter starts or a new period begins are no longer lost, they are applied right afterwards.
