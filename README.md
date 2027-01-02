@@ -26,13 +26,13 @@ Most devices only report a meter reading (`48213 kWh`) or the current power (`85
 | a meter reading (kWh, m³, l, kg, …) | consumption and costs per day, week, month, quarter and year, plus the previous periods |
 | a power value (W, kW) | the energy calculated from it, as if you had a meter |
 | a pulse counter (S0, ESPHome) | consumption in the unit of your price |
-| a PV or feed-in meter | delivery and earnings |
+| a PV or feed-in meter | feed-in and earnings |
 
 ## Highlights
 
 - 🖥️ **Settings page with wizard** – add a source in a few steps, see all sources and their status at a glance
 - 💶 **Prices that match your bill** – fixed, valid from a date, dynamic (Tibber, Awattar) or day/night tariff, basic fee, billing year, advance payment and yearly forecast
-- 🔧 **Corrections without scripts** – align the meter reading, meter swapped, switch datapoint, recalculate, export as CSV
+- 🔧 **Corrections without scripts** – align the meter reading, meter swapped, change the source state, recalculate, export as CSV
 - 🛡️ **Reliable counting** – continues correctly after device resets, meter swaps and outages, catches up missed period changes
 - 🩺 **Problems tab and notifications** – finds missing units, silent sources or dropping meters, most fixed with one click
 - 🧮 **Sum groups and units** – add up several sources, gas and heating oil in kWh, units of the same kind are converted
@@ -76,6 +76,11 @@ This is a personal donation link for DutchmanNL and is not related to the ioBrok
     Placeholder for the next version (at the beginning of the line):
     ### __WORK IN PROGRESS__
 -->
+
+### **WORK IN PROGRESS**
+
+- (@Apollon77) Revised all texts and the translations
+
 ### 1.0.5 (2027-01-01)
 * Settings of a source saved while the adapter starts or a new period begins are no longer lost, they are applied right afterwards.
 * "Delete data" only removes the folder of its own source, also when two datapoints have the same technical ID.
