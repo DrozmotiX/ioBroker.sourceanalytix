@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import type { Connection } from '@iobroker/socket-client';
 import type {
     RxRenderWidgetProps,

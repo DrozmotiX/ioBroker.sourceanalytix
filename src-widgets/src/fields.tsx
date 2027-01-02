@@ -1,6 +1,7 @@
 // Selects of the widget settings in the vis-2 editor: the user picks a source or group by its name,
 // never by object ID.
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import type { Connection } from '@iobroker/socket-client';
 import { MenuItem, TextField } from '@mui/material';
 

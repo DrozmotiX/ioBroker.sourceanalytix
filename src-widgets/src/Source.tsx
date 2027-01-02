@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import type { RxWidgetInfo } from '@iobroker/types-vis-2';
 import { Box, Typography } from '@mui/material';
 
