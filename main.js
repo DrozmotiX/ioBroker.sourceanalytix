@@ -2063,7 +2063,7 @@ class Sourceanalytix extends utils.Adapter {
 			basicRate: activeState && activeState.stateDetails ? activeState.stateDetails.basicRate : undefined,
 		}));
 		for (const [priceDefinition, ids] of Object.entries(sourceChecks.findSharedBasicRates(sources))) {
-			this.log.info(`The basic fee of price definition ${priceDefinition} is included by ${ids.length} sources (${ids.join(', ')}) and is counted once per source. If they belong to one connection, enable "Including basic rate" on one source only`);
+			this.log.info(`The basic fee of price definition ${priceDefinition} is included by ${ids.length} sources (${ids.join(', ')}) and is counted once per source. If they belong to one connection, enable "Include basic fee" on one source only`);
 		}
 	}
 
@@ -2458,7 +2458,7 @@ class Sourceanalytix extends utils.Adapter {
 					if (!calculation.areUnitsCompatible(this.unitPriceDef.unitConfig[useUnit], this.unitPriceDef.unitConfig[targetUnit], pulsesPerUnit, energyPerUnit)) {
 						this.log.error(`Unit ${useUnit} of ${stateID} cannot be converted to unit ${targetUnit} of price definition ${customData.selectedPrice}`);
 						if (['piece', 'piece/min'].includes(useUnit)) {
-							this.log.error(`Please enter "Pulses per unit" (for example 1000 for 1000 imp/kWh) or choose a price definition with unit piece`);
+							this.log.error(`Please enter "Pulses per ${targetUnit}" (for example 1000 for 1000 imp/kWh) or choose a price definition with unit piece`);
 						} else if (['Liter', 'Cubic_meter'].includes(this.unitPriceDef.unitConfig[useUnit].category) && this.unitPriceDef.unitConfig[targetUnit].category === 'Watt_hour') {
 							this.log.error(`Please enter "kWh per unit" (gas: calorific value × correction factor from your gas bill, heating oil: about 10 kWh per litre) or choose a price definition in ${useUnit}`);
 						} else {

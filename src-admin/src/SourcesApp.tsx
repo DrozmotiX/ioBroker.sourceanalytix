@@ -236,7 +236,9 @@ function SourceCard(props: {
             </Box>
             <Box sx={{ display: 'flex', gap: 1, fontSize: 12 }}>
                 <Typography sx={{ fontSize: 12, color: 'text.secondary', flex: 1 }}>
-                    {t('sa_updated', ago(source.lastUpdate))}
+                    {source.lastUpdate
+                        ? t('sa_updated', ago(source.lastUpdate))
+                        : `${t('sa_lastUpdate')}: ${t('sa_never')}`}
                 </Typography>
                 {short ? <Typography sx={{ fontSize: 12, color: statusColor }}>{short}</Typography> : null}
             </Box>
